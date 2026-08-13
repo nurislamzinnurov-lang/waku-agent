@@ -1,7 +1,8 @@
-"""TUI app — everything in ONE window: chat, agents, ops. No browser.
+"""TUI app — the GORD cockpit, styled after opencode: one window, everything.
 
-A Textual app (dark Hermes-style skin):
-  Chat    — talk to GORD, markdown streaming, tool cards, slash commands
+A Textual app (dark opencode skin):
+  Chat    — talk to GORD, markdown streaming, tool cards, slash commands;
+            LEFT panel lists past sessions from state.db — click to reopen
   Agents  — every registered agent (router · HermesOps · ...) live: UP/DOWN,
             pid, log tail; Start/Stop buttons; auto-refreshes every 3s
   Ops     — launch the long jobs (SELFIMPROVE dry/apply/deep, goal, resume)
@@ -16,15 +17,20 @@ from __future__ import annotations
 import subprocess
 import threading
 import time
+from datetime import datetime
 
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Button, Footer, Header, Input, Label, Markdown, Static, TabbedContent, TabPane
+from textual.widgets import (
+    Button, Footer, Header, Input, Label, ListItem, ListView, Markdown,
+    Static, TabbedContent, TabPane,
+)
 
 from waku.app import Waku
+from waku.db import connect
 
-TITLE = "GORD — terminal cockpit"
+TITLE = "GORD"
 
 COMMANDS = """
 **Slash commands**
@@ -32,47 +38,92 @@ COMMANDS = """
 `/resume` — continue the interrupted long-run task from its checkpoint
 `/checkpoint` — where long-run state lives
 `/agents` — who is running (router · HermesOps · ...), with start/stop
+`/new` — start a fresh chat thread (old one stays in the session list)
 `/help` — this screen
 `/quit` — exit (memory stays in state.db)
 
-**Hotkeys** — `ctrl+c` quit, `ctrl+p` clear the chat screen
+**Hotkeys** — `ctrl+p` clear the chat screen, `tab` switch tabs, `ctrl+c` quit
 """
 
-# Hermes-style dark skin: graphite panels, violet primary, cyan accents.
+# opencode skin: near-black graphite, indigo-violet accent, zinc text.
 DARK_CSS = """
 Screen {
-    background: #0d1117;
+    background: #0a0a0f;
+}
+#header {
+    background: #0f0f16;
+    color: #e4e4e7;
+    height: 1;
 }
 #statusbar {
     height: 1;
-    background: #161b22;
-    color: #8b949e;
+    background: #0f0f16;
+    color: #8b8b98;
 }
 #statusbar Label {
     padding: 0 1;
 }
 #tabs {
     border: none;
-    background: #0d1117;
+    background: #0a0a0f;
 }
 #tabs TabPane {
-    border: round #30363d;
-    background: #0d1117;
+    border: none;
+    background: #0a0a0f;
     padding: 0 1;
 }
 TabbedContent > .tab-pane {
-    border: round #30363d;
-    background: #0d1117;
+    background: #0a0a0f;
 }
 TabbedContent > .tab-label {
-    color: #8b949e;
+    color: #8b8b98;
+    padding: 0 2 0 0;
 }
 TabbedContent > .tab-label.--active {
-    color: #a371f7;
+    color: #a78bfa;
+    text-style: bold;
+}
+/* ----- chat: session list on the left, thread on the right ----- */
+#chat-row {
+    height: 1fr;
+}
+#session-side {
+    width: 34;
+    border-right: solid #1c1c24;
+    background: #0d0d13;
+    height: 1fr;
+}
+#session-title {
+    height: 3;
+    padding: 1 1 0 1;
+    color: #8b8b98;
+}
+#session-side Button {
+    width: 100%;
+    margin: 0 1 1 1;
+}
+#session-list {
+    height: 1fr;
+    background: #0d0d13;
+}
+#session-list ListItem {
+    padding: 0 1;
+}
+#session-list ListItem.--highlight {
+    background: #24242f;
+}
+#session-list Label {
+    color: #c9c9d4;
+}
+#session-list .sec-time {
+    color: #5f5f6b;
+}
+#chat-col {
+    height: 1fr;
 }
 #chat {
     height: 1fr;
-    padding: 0 1;
+    padding: 0 2;
 }
 #chat Markdown {
     margin: 0 0 1 0;
@@ -82,36 +133,37 @@ CodeBlock {
 }
 #promptrow {
     height: 3;
-    background: #161b22;
+    background: #0f0f16;
     padding: 0 1;
+    border-top: solid #1c1c24;
 }
 #promptrow .prompt-label {
     padding: 1 1 0 0;
-    color: #a371f7;
+    color: #a78bfa;
 }
 #message {
     border: none;
-    background: #0d1117;
-    color: #c9d1d9;
+    background: #0a0a0f;
+    color: #e4e4e7;
     height: 3;
 }
 #message:focus {
     border: none;
 }
-/* ----- Agents / Ops panes ----- */
+/* ----- Agents pane ----- */
 #agents-pane {
     height: 1fr;
-    padding: 0 2;
+    padding: 1 2;
 }
 #agt-status {
     height: 1fr;
-    border: round #30363d;
-    background: #0b0d12;
+    border: solid #1c1c24;
+    background: #0d0d13;
     padding: 0 1;
 }
 #agt-controls {
     height: 3;
-    padding: 0;
+    padding: 1 0 0 0;
 }
 #agt-controls Input {
     margin-right: 1;
@@ -120,9 +172,10 @@ CodeBlock {
     margin-right: 1;
     height: 3;
 }
+/* ----- Ops pane ----- */
 #ops-pane {
     height: 1fr;
-    padding: 0 2;
+    padding: 1 2;
 }
 #ops-buttons, #ops-buttons-2 {
     height: auto;
@@ -136,20 +189,29 @@ CodeBlock {
 }
 #ops-out {
     height: 1fr;
-    border: round #30363d;
-    background: #0b0d12;
+    border: solid #1c1c24;
+    background: #0d0d13;
     padding: 0 1;
 }
 Button {
-    background: #21262d;
-    color: #c9d1d9;
+    background: #1c1c24;
+    color: #e4e4e7;
+    border: none;
 }
 Button:hover {
-    background: #30363d;
+    background: #2a2a35;
 }
 Button.violet {
-    background: #a371f7;
-    color: #0d1117;
+    background: #7c6cf6;
+    color: #ffffff;
+}
+Button.success {
+    background: #16a34a;
+    color: #ffffff;
+}
+Button.error {
+    background: #dc2626;
+    color: #ffffff;
 }
 """
 
@@ -163,15 +225,17 @@ class GordTUI(App):
     def __init__(self, waku: Waku) -> None:
         super().__init__()
         self.waku = waku
-        self._buffer: list[str] = []      # markdown history, rendered as one doc
+        self._lock = threading.Lock()      # one turn at a time, cross-thread conn
+        self._buffer: list[str] = []       # markdown history, rendered as one doc
         self._turn_running = False
         self._stream_thread: threading.Thread | None = None
         self._procs: list[subprocess.Popen] = []
+        self._sessions_loaded = False
 
     # ------------------------------------------------------------- compose
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
+        yield Header(show_clock=True, id="header")
         yield Label(
             f"model {self.waku.settings.model} · {self.waku.settings.provider} · "
             f"home {self.waku.settings.home.resolve()}",
@@ -187,11 +251,17 @@ class GordTUI(App):
         yield Footer()
 
     def _compose_chat(self):
-        with VerticalScroll(id="chat"):
-            yield Markdown("Welcome. Ask anything — or `/help` for commands.")
-        with Horizontal(id="promptrow"):
-            yield Label("gord ›", classes="prompt-label")
-            yield Input(placeholder="Message GORD (enter to send)", id="message")
+        with Horizontal(id="chat-row"):
+            with Vertical(id="session-side"):
+                yield Label("SESSIONS", id="session-title")
+                yield Button("+ New chat", id="sec-new")
+                yield ListView(id="session-list")
+            with Vertical(id="chat-col"):
+                with VerticalScroll(id="chat"):
+                    yield Markdown("Welcome. Ask anything — or `/help` for commands.")
+                with Horizontal(id="promptrow"):
+                    yield Label("gord ›", classes="prompt-label")
+                    yield Input(placeholder="Type a message, /help for commands", id="message")
 
     def _compose_agents(self):
         with Vertical(id="agents-pane"):
@@ -219,6 +289,7 @@ class GordTUI(App):
     def on_mount(self) -> None:
         self.query_one("#message").focus()
         self.set_interval(3.0, self._refresh_agents)
+        self._load_session_list()
 
     # ------------------------------------------------------- UI plumbing
 
@@ -237,9 +308,9 @@ class GordTUI(App):
     def _busy(self, busy: bool) -> None:
         box = self.query_one("#message")
         box.disabled = busy
-        box.placeholder = "GORD is thinking…" if busy else "Message GORD (enter to send)"
+        box.placeholder = "GORD is thinking…" if busy else "Type a message, /help for commands"
         self.query_one("#statusbar").update(
-            Text.assemble(("⏺ working", "bold violet")) if busy
+            Text.assemble(("● working", "bold violet")) if busy
             else Text(f"model {self.waku.settings.model} · {self.waku.settings.provider} · "
                       f"home {self.waku.settings.home.resolve()}")
         )
@@ -249,6 +320,76 @@ class GordTUI(App):
         output = str(ev.get("output") or "")
         preview = output[:500].replace("\n", " ")[:500]
         return f"> **tool · {ev.get('tool')}**  \n`({args})`  \n```\n{preview}\n```"
+
+    # ------------------------------------------------ session list (left)
+
+    def _session_rows(self) -> list[tuple[str, str, int]]:
+        """(session_id, last message time, message count), newest first."""
+        try:
+            rows = self.waku.conn.execute(
+                "SELECT session_id, MAX(created_at) AS last, COUNT(*) AS n "
+                "FROM chat_log GROUP BY session_id ORDER BY last DESC LIMIT 40"
+            ).fetchall()
+            return [(r["session_id"], r["last"] or "", r["n"]) for r in rows]
+        except Exception:  # BLE001: a read hiccup must never kill the cockpit
+            return []
+
+    def _load_session_list(self) -> None:
+        lst = self.query_one("#session-list", ListView)
+        if lst is None:
+            return
+        lst.clear()
+        current = self.waku.session.session_id
+        items = []
+        for sid, last, count in self._session_rows():
+            when = last[5:16] if last else "?"
+            items.append(ListItem(
+                Label(f"{sid[:24]}") if sid == current else Label(f"{sid[:24]}\n{when} · {count} msgs")
+            ))
+            if sid == current:
+                items[-1].classes = "current"
+        # opencode-like: newest first, current one highlighted
+        for item in items:
+            lst.append(item)
+        try:
+            if items:
+                lst.index = len(items) - 1
+        except Exception:  # BLE001
+            pass
+        self._sessions_loaded = True
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        if not self._sessions_loaded or event.item is None:
+            return
+        idx = event.list_view.index or 0
+        rows = self._session_rows()
+        if idx >= len(rows):
+            return
+        sid = rows[idx][0]
+        if sid == self.waku.session.session_id:
+            return
+        self._switch_session(sid)
+
+    def _switch_session(self, sid: str) -> None:
+        """Reopen a past conversation: reload its history into working memory
+        and paint the thread on screen (the session-list click target)."""
+        try:
+            with self._lock:
+                self.waku.session.switch(sid)
+        except Exception as exc:  # BLE001
+            self._append(f"> *error switching session · {exc}*")
+            return
+        self._buffer = []
+        md = self.query_one(Markdown)
+        try:
+            for user_msg, reply in self.waku.memory.session_history(sid)[-24:]:
+                self._buffer.append(f"**you ›** {user_msg}")
+                self._buffer.append(f"**gord ›** {reply}")
+        except Exception:  # BLE001
+            pass
+        md.update("\n\n".join(self._buffer) or "Welcome.")
+        self._append(f"> *now in session `{sid}`*")
+        self._load_session_list()
 
     # --------------------------------------------------------- chat events
 
@@ -263,6 +404,9 @@ class GordTUI(App):
             return
         if user == "/help":
             self._append(COMMANDS)
+            return
+        if user == "/new":
+            self._new_session()
             return
         if user == "/memory":
             from waku.gateway.cli import _memory_snapshot
@@ -326,7 +470,8 @@ class GordTUI(App):
                 )
 
         try:
-            result = self.waku.respond(user, observer=observer, source="tui", stream=True)
+            with self._lock:
+                result = self.waku.respond(user, observer=observer, source="tui", stream=True)
         except Exception as exc:  # BLE001: surface as text, don't kill the TUI
             self.call_from_thread(self._append, f"> *error · {exc}*")
         else:
@@ -335,7 +480,17 @@ class GordTUI(App):
         finally:
             time.sleep(0.05)  # let the last frame paint
             self.call_from_thread(self._busy, False)
+            self.call_from_thread(self._load_session_list)
             self.call_from_thread(self.query_one, "#message").focus()
+
+    def _new_session(self) -> None:
+        sid = datetime.now().strftime("tui-%Y%m%d-%H%M%S")
+        with self._lock:
+            self.waku.session.start_new(sid)
+        self._buffer = []
+        self.query_one(Markdown).update("")
+        self._append(f"> *new session `{sid}`*")
+        self._load_session_list()
 
     def action_clear_chat(self) -> None:
         self._buffer.clear()
@@ -395,7 +550,9 @@ class GordTUI(App):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
-        if bid in ("agt-start", "agt-stop"):
+        if bid == "sec-new":
+            self._new_session()
+        elif bid in ("agt-start", "agt-stop"):
             name = (self.query_one("#agt-name", Input).value or "").strip()
             self._agent_control("start" if bid == "agt-start" else "stop", name)
         elif bid == "agt-refresh":
@@ -475,8 +632,13 @@ class GordTUI(App):
 
 
 def main() -> None:
-    waku = Waku()
-    waku.session.session_id = "terminal"
+    # Cross-thread pattern (same as the dashboard): the chat runs in a worker
+    # thread, so the connection must allow it and a lock serialises turns.
+    settings = __import__("waku.config", fromlist=["load_settings"]).load_settings()
+    settings.ensure_home()
+    conn = connect(settings.home, check_same_thread=False)
+    waku = Waku(settings=settings, conn=conn)
+    waku.session.session_id = datetime.now().strftime("tui-%Y%m%d")
     GordTUI(waku).run()
 
 
