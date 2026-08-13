@@ -20,16 +20,38 @@ python skills/keys-hunter/keys_hunter.py fetch            # saved channels, late
 python skills/keys-hunter/keys_hunter.py fetch --deep 3   # 3 history pages per channel
 python skills/keys-hunter/keys_hunter.py fetch @somenew    # scan one channel now
 python skills/keys-hunter/keys_hunter.py channels @hyperllm   # add a channel to track
+python skills/keys-hunter/keys_hunter.py check            # ping stored keys, stamp alive/checked_at
+python skills/keys-hunter/keys_hunter.py check --base https://api.deepseek.com/v1   # test generic sk- tokens against a custom OpenAI-compatible host
+python skills/keys-hunter/keys_hunter.py promote          # feed alive keys into .waku/router.json pools
 python skills/keys-hunter/keys_hunter.py status           # summary of keys.json
 ```
 
 New findings print as `[new] <provider> <token…> @channel <url>`. Everything
 is persisted, so a second run only reports what's genuinely new.
 
+## Live check and the router pool
+
+`check` stamps each stored key with `alive: true/false/null`, `checked_at`
+and `error` in keys.json. Probes are cheap GETs (openrouter /auth/key,
+anthropic /v1/models, google ?key=, github /user, huggingface /whoami…) —
+except **nvidia**, which needs a chat call because its /v1/models answers
+200 even for junk keys; NVIDIA is under load (timeouts / 529) and its single
+key is rate-limited, so nvidia probes may come back "unknown" — retry later.
+
+Tokens without a native endpoint (`sk-` generic, "generic") stay `unknown`
+until you give `--base <url>` (e.g. deepseek, groq, bigmodel…). An alive
+key checked with `--base` remembers its `base` in keys.json.
+
+`promote` moves keys with `alive: true` into `.waku/router.json` pools —
+only where the mapping is unambiguous (openrouter→openrouter, nvidia→nvidia).
+Everything else is skipped with a note. It never touches existing keys,
+never overwrites the file; router.json only exists after `waku router` has
+run once.
+
 ## What to tell the user
 
-- Summarize: how many new keys, which channels, which providers, totals from
-  `status`. Keep it short — a table or a few lines, not a dump.
+- Summarize: how many new keys, which channels, which providers, how many
+  alive, from `status`. Keep it short — a table or a few lines, not a dump.
 - Context the user agreed to: keys from public channels are public but may be
   burned or rate-limited; they're for experiments and the router pool, NOT
   for production. Say that only if the user is about to build on them.
@@ -40,5 +62,7 @@ is persisted, so a second run only reports what's genuinely new.
 
 - Add providers to the `PREFIXES` list (provider, prefix) and generic
   `"key": "..."` patterns in `_scan_post`. Tokens must be ≥16 chars.
+- Add probe endpoints to the `PING` table (method, url, header-or-None,
+  query-or-Not) and `PROMOTE_MAP` for router.json mapping.
 - Channel list lives in `<home>/.waku/keys_hunter.json`; `keys.json` holds
   the findings (`found` list + `seen` dedup hashes).

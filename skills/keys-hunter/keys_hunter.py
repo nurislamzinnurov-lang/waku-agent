@@ -7,12 +7,21 @@ state). Pure stdlib — no accounts, no bots, no MTProto.
 
 Usage (from anywhere — the script locates the repo root by pyproject.toml):
     python skills/keys-hunter/keys_hunter.py fetch [channel...] [--deep N]
+    python skills/keys-hunter/keys_hunter.py check [--base URL] [--timeout S]
+    python skills/keys-hunter/keys_hunter.py promote
     python skills/keys-hunter/keys_hunter.py status
     python skills/keys-hunter/keys_hunter.py channels
 
 `fetch` without channels uses the saved channel list. `--deep N` walks N
 pages of history per channel (1 page ~= 20 posts). New findings since the
 last run are printed first; everything is persisted to keys.json.
+
+`check` pings every stored key against its provider's cheapest endpoint
+(GET /models etc.) and stamps alive/checked_at/error on the record. Tokens
+without a native endpoint (generic "sk-" keys) are marked unknown unless
+`--base <url>` is given — then they are tested against that OpenAI-compatible
+base URL, and `promote` only feeds keys with alive=True (and an explicit
+provider) into .waku/router.json pools.
 """
 
 from __future__ import annotations
@@ -54,6 +63,26 @@ TOKEN_LEN = 16          # a bare token must be at least this long to count
 MIN_FRESH_LEN = 24      # "key": "..." values must be at least this long
 NAME = "keys-hunter"
 BOT_DESC = "keys-hunter: parse API keys from public Telegram channels (t.me/s feeds), store to .waku/keys.json"
+
+# Cheapest legit endpoint per provider to decide alive/dead. "key" is a
+# placeholder the probe substitutes; "query" puts the key in the URL query.
+PING = {
+    "openrouter": ("GET", "https://openrouter.ai/api/v1/auth/key", None, False),
+    "anthropic": ("GET", "https://api.anthropic.com/v1/models", "x-api-key", False),
+    "nvidia": ("GET", "https://integrate.api.nvidia.com/v1/models", None, False),
+    "github": ("GET", "https://api.github.com/user", None, False),
+    "github-app": ("GET", "https://api.github.com/user", None, False),
+    "google": ("GET", "https://generativelanguage.googleapis.com/v1beta/models", None, True),
+    "huggingface": ("GET", "https://huggingface.co/api/whoami-v2", None, False),
+    "grok": ("GET", "https://api.x.ai/v1/models", None, False),
+    "together": ("GET", "https://api.together.xyz/v1/models", None, False),
+    "slack": ("GET", "https://slack.com/api/auth.test", None, False),
+    "slack-user": ("GET", "https://slack.com/api/auth.test", None, False),
+}
+# providers with no native endpoint that always need --base:
+NO_NATIVE = {"openai", "perplexity", "aws", "generic"}
+# how `promote` maps a checked key's provider onto router.json providers:
+PROMOTE_MAP = {"openrouter": "openrouter", "nvidia": "nvidia"}
 
 
 def _repo_root(start: Path) -> Path:
@@ -279,14 +308,133 @@ def cmd_fetch(args, store: Store) -> int:
     return 0
 
 
+def probe(key: str, provider: str, base: str | None = None,
+           timeout: float = 12.0) -> tuple[bool | None, str]:
+    """One cheap liveness probe. Returns (alive, note) where alive is
+    True/False, or None when there is no way to test this token here."""
+    if provider == "nvidia":
+        # /v1/models answers 200 for ANY key (even junk) — the only way to
+        # tell keys apart is a chat call: NVIDIA answers 403 for dead keys.
+        body = {"model": "deepseek-ai/deepseek-v4-flash-0731",
+                "messages": [{"role": "user", "content": "hi"}], "max_tokens": 1}
+        req = urllib.request.Request(
+            "https://integrate.api.nvidia.com/v1/chat/completions", method="POST",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            data=json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return True, f"http {resp.status}" if resp.status == 200 \
+                    else (True, f"http {resp.status} (rate limited?)")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                return False, f"http {exc.code}"
+            if exc.code == 429:
+                return True, "http 429 (rate limited)"
+            return None, f"http {exc.code} (ambiguous)"
+        except Exception as exc:  # BLE001: network failure — unknown
+            return None, f"{type(exc).__name__}: {exc}"
+    method, url, header_name, in_query = PING.get(provider, (None, "", None, False))
+    if provider not in PING:
+        if not base:
+            return None, "no native endpoint — retry with --base"
+        url = base.rstrip("/") + "/models"   # OpenAI-compatible GET /models
+        method, header_name, in_query = "GET", None, False
+    if in_query:
+        url = f"{url}?key={key}"
+        headers = {}
+    elif header_name:
+        headers = {header_name: key, "Authorization": f"Bearer {key}"}
+    else:
+        headers = {"Authorization": f"Bearer {key}"}
+    req = urllib.request.Request(
+        url, method=method,
+        headers={"User-Agent": "keys-hunter/1", **headers})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            code = resp.status
+            body = resp.read(400).decode("utf-8", errors="replace")
+        if code == 200:
+            ok_marker = '"ok":true' if provider in ("slack", "slack-user") else None
+            if ok_marker and ok_marker not in body:
+                return False, f"http {code} but {ok_marker} missing"
+            return True, f"http {code}"
+        return False, f"http {code}"
+    except urllib.error.HTTPError as exc:
+        return False, f"http {exc.code}"
+    except Exception as exc:  # BLE001: network/protocol failure — unknown
+        return None, f"{type(exc).__name__}: {exc}"
+
+
+def cmd_check(args, store: Store) -> int:
+    import time as _t
+    from datetime import datetime, timezone
+
+    found = store._keys.get("found", [])
+    if not found:
+        print("keys.json is empty — run fetch first")
+        return 0
+    changed = 0
+    for item in found:
+        if item.get("alive") is True and item.get("checked_at"):
+            continue          # already alive and verified — don't re-ping
+        alive, note = probe(item["token"], item["provider"],
+                            base=args.base, timeout=args.timeout)
+        if alive is None and item.get("alive") is None and item.get("checked_at"):
+            continue          # still untestable — keep the old note
+        item["alive"] = alive
+        item["checked_at"] = _t.strftime("%Y-%m-%d %H:%M", _t.gmtime())
+        item["error"] = note
+        if args.base and alive is True:
+            item["base"] = args.base
+        state = {None: "unknown", True: "ALIVE ", False: "dead  "}[alive]
+        print(f"[{state}] {item['provider']:12} {item['token'][:18]}… {note}")
+        changed += 1
+    if changed:
+        store._save(store.keys_path, store._keys)
+    print(f"\n{changed} record(s) updated in {store.keys_path}")
+    return 0
+
+
+def cmd_promote(args, store: Store) -> int:
+    router_path = store.home / "router.json"
+    if not router_path.is_file():
+        print(f"no router.json at {router_path} — run `waku router` once first")
+        return 1
+    router = json.loads(router_path.read_text(encoding="utf-8"))
+    added, skipped = [], []
+    for item in store._keys.get("found", []):
+        if item.get("alive") is not True:
+            continue
+        prov_name = PROMOTE_MAP.get(item["provider"])
+        if not prov_name or prov_name not in router.get("providers", {}):
+            skipped.append((item["provider"], item["token"][:18]))
+            continue
+        keys = router["providers"][prov_name].setdefault("keys", [])
+        if item["token"] in keys:
+            continue
+        keys.append(item["token"])
+        added.append((prov_name, item["token"][:18]))
+    if added:
+        router_path.write_text(
+            json.dumps(router, ensure_ascii=False, indent=2), encoding="utf-8")
+    for prov_name, masked in added:
+        print(f"[promoted] {prov_name}: {masked}…")
+    for provider, masked in skipped:
+        print(f"[skip] {provider} {masked}… — no matching provider in router.json")
+    print(f"\n{len(added)} key(s) added to {router_path}, {len(skipped)} skipped")
+    return 0
+
+
 def cmd_status(store: Store) -> int:
     found = store._keys.get("found", [])
     print(f"keys.json: {len(found)} key(s) in store")
     by_provider: dict[str, int] = {}
+    alive = sum(1 for item in found if item.get("alive") is True)
     for item in found:
         by_provider[item["provider"]] = by_provider.get(item["provider"], 0) + 1
     for provider, count in sorted(by_provider.items()):
         print(f"  {provider}: {count}")
+    print(f"  alive: {alive}, not checked: {len(found) - alive}")
     print(f"tracked channels: {', '.join('@' + c for c in store.channels())}")
     return 0
 
@@ -310,12 +458,23 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("channels", nargs="*", help="channel usernames; default: saved list")
     f.add_argument("--deep", type=int, default=1, help="history pages per channel")
     s = sub.add_parser("status", help="summary of keys.json")
+    ck = sub.add_parser("check", help="ping stored keys; stamp alive/checked_at")
+    ck.add_argument("--base", default=None,
+                    help="OpenAI-compatible base URL to test generic sk- tokens")
+    ck.add_argument("--timeout", type=float, default=12.0, help="per-request timeout")
+    pr = sub.add_parser(
+        "promote",
+        help="add alive keys (openrouter/nvidia) into .waku/router.json pools")
     c = sub.add_parser("channels", help="list / add tracked channels")
     c.add_argument("add", nargs="*", help="@channel to add")
     args = parser.parse_args(argv)
     store = Store(home)
     if args.cmd == "fetch":
         return cmd_fetch(args, store)
+    if args.cmd == "check":
+        return cmd_check(args, store)
+    if args.cmd == "promote":
+        return cmd_promote(args, store)
     if args.cmd == "status":
         return cmd_status(store)
     if args.cmd == "channels":
