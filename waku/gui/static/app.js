@@ -320,6 +320,41 @@ async function loadModelInfo() {
     $("#env-path").textContent = state.model.env_path;
     $("#home-path").textContent = state.model.home;
     renderModelChips();
+    renderCheckStatus();
+    if (!state.model.checked && !state.model.check.running) startModelCheck();
+  } catch (_) {}
+}
+
+function renderCheckStatus() {
+  const c = state.model && state.model.check;
+  const el = $("#check-status");
+  if (!c) return;
+  if (c.running) {
+    el.textContent = `проверяю… ${c.done}/${c.total} (живых: ${c.up})`;
+    el.classList.add("primary");
+  } else if (c.total) {
+    el.textContent = `проверено: ${c.up} живых из ${c.total}`;
+    el.classList.remove("primary");
+  } else {
+    el.textContent = "не проверено — меню покажет всё";
+    el.classList.remove("primary");
+  }
+}
+
+$("#btn-model-check").addEventListener("click", () => {
+  startModelCheck();
+  $("#check-status").textContent = "запускаю…";
+});
+
+async function startModelCheck() {
+  try {
+    const r = await fetch("/api/model/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const data = await r.json();
+    if (data.ok) $("#check-status").textContent = data.text;
   } catch (_) {}
 }
 
@@ -696,6 +731,18 @@ function handle(ev) {
         renderModelChips();
         loadModelInfo();
       }
+      break;
+    case "model_check":
+      if (state.model) state.model.check = ev;
+      renderCheckStatus();
+      break;
+    case "model_check_done":
+      if (state.model) {
+        state.model.check = ev;
+        state.model.checked = true;
+      }
+      renderCheckStatus();
+      loadModelInfo();
       break;
     case "op_line":
       opLine(ev.line);

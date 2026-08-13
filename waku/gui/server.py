@@ -11,15 +11,16 @@ API surface (all JSON except / and /static/*):
   GET  /api/stream               -> SSE: turn_start/text/tool/gate/consolidation/
                                      stream_fallback/done/stopped/error/busy/
                                      sessions/agent/op_line/op_done/model_changed/
-                                     term_line/term_done
+                                     term_line/term_done/model_check/model_check_done
   POST /api/chat   {text}        -> start a turn (200 means "accepted")
   POST /api/stop                 -> abort the running turn
   POST /api/session {action, sid?} -> new | switch | clear | delete
   GET  /api/agents               -> registry + statuses (probed in worker)
   POST /api/agent  {action, name} -> start | stop a registered agent
   POST /api/op     {op, goal?}   -> run dry/apply/deep/goal/resume/sessions
-  GET  /api/model                -> provider/model/small + pinned + full catalog
+  GET  /api/model                -> provider/model/small + pinned + live catalog
   POST /api/model  {provider, model, small?} -> apply live + persist to .env
+  POST /api/model/check {provider?} -> live-ping all models, save models_ok.json
   GET  /api/history?sid=         -> last turns of a chat_log session
   GET  /api/search?q=            -> chat_log matches + opencode archive matches
   GET  /api/memory               -> SOUL.md/PROJECTS.md/MEMORY.md/SELFIMPROVE/BACKLOG
@@ -65,6 +66,10 @@ _agents_probing = False
 # shell command runner (Terminal tab)
 _term_proc: subprocess.Popen | None = None
 _term_lock = threading.Lock()
+
+# live model check (only working models stay in the picker)
+_check_lock = threading.Lock()
+_check_progress = {"running": False, "done": 0, "total": 0, "up": 0}
 
 _HTML_DIR = Path(__file__).parent / "static"
 _ENV_PATH = Path(".env").resolve()
@@ -307,18 +312,35 @@ def _apply_model(provider: str, model: str, small: str = "") -> str:
 
 def _catalog_models(provider: str) -> list[str]:
     """Model ids for a provider: the router's offline catalog first, then the
-    user's pinned shortlist. No network here — the picker stays instant."""
+    user's pinned shortlist. Filtered to LIVE models once a check has run
+    (.waku/models_ok.json). No network here — the picker stays instant."""
     try:
         cat = json.loads((Path(__file__).parent.parent / "ops" / "router" / "models.json")
                          .read_text(encoding="utf-8"))
         ids = list(cat.get(provider, []))
-        if ids:
-            return ids
     except Exception:  # BLE001
-        pass
-    from waku.ops import catalog
-    return [spec.partition(":")[2] for spec in catalog.pinned_specs()
-            if spec.startswith(provider + ":")]
+        ids = []
+    if not ids:
+        from waku.ops import catalog
+        ids = [spec.partition(":")[2] for spec in catalog.pinned_specs()
+               if spec.startswith(provider + ":")]
+    return _filter_live(provider, ids)
+
+
+def _filter_live(provider: str, ids: list[str]) -> list[str]:
+    """Keep only models that answered a live ping (models_ok.json). When no
+    check has run yet, keep everything — the UI starts a check on boot."""
+    ok_path = _settings.home / "models_ok.json"
+    if not ok_path.exists():
+        return ids
+    try:
+        data = json.loads(ok_path.read_text(encoding="utf-8"))
+        if data.get("provider") != provider:
+            return ids
+        up = set(data.get("up", []))
+    except Exception:  # BLE001
+        return ids
+    return [m for m in ids if m in up] or ids
 
 
 def _model_payload() -> dict:
@@ -334,7 +356,108 @@ def _model_payload() -> dict:
         "pinned": specs,
         "providers": providers,
         "catalog": {p: _catalog_models(p) for p in providers},
+        "checked": (_settings.home / "models_ok.json").exists(),
+        "check": dict(_check_progress),
     }
+
+
+def start_model_check(provider: str | None = None) -> str:
+    """Ping every candidate model with a 1-token request, rotating through the
+    provider's key pool. Runs in background; progress streams as SSE
+    model_check / model_check_done events. Result lands in .waku/models_ok.json
+    and the picker immediately shows only live models."""
+    from concurrent.futures import ThreadPoolExecutor
+    import urllib.request
+
+    from waku.loop.models import PROVIDERS
+
+    name = provider or _settings.provider
+    prov = PROVIDERS.get(name)
+    if prov is None:
+        return f"неизвестный провайдер: {name}"
+    with _check_lock:
+        if _check_progress["running"]:
+            return "проверка уже идёт…"
+        _check_progress.update(running=True, done=0, total=0, up=0)
+
+    def target():
+        try:
+            _run_model_check(name, prov)
+        finally:
+            with _check_lock:
+                _check_progress["running"] = False
+            push("model_check_done", **dict(_check_progress))
+
+    threading.Thread(target=target, daemon=True).start()
+    return "проверка запущена — меню обновится по завершении"
+
+
+def _probe_model(url: str, keys: list[str], mid: str) -> bool:
+    """One 1-token ping for a model id, rotating through the key pool on
+    quota/auth errors. True = the model answered (it WORKS)."""
+    import urllib.request
+
+    body = json.dumps({
+        "model": mid, "max_tokens": 1,
+        "messages": [{"role": "user", "content": "ping"}],
+    }).encode()
+    for key in keys:
+        req = urllib.request.Request(url, data=body, method="POST", headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return resp.status == 200
+        except Exception as exc:  # BLE001: HTTP errors arrive as HTTPError
+            low = str(exc).lower()
+            if not any(h in low for h in ("429", "401", "403", "rate", "quota")):
+                break
+    return False
+
+
+def _run_model_check(name: str, prov) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    keys = []
+    for env_name in ("DASHSCOPE_API_KEYS", "DASHSCOPE_API_KEY",
+                     prov.key_env, "NVIDIA_API_KEY", "OPENAI_API_KEY"):
+        raw = __import__("os").getenv(env_name, "") or _settings.api_key
+        if env_name == prov.key_env or raw:
+            keys += [k.strip() for k in raw.split(",") if k.strip() and len(k.strip()) > 8]
+    keys = list(dict.fromkeys(keys))
+    if not keys:
+        push("model_check_done", running=False, done=0, total=0, up=0,
+             error=f"нет ключей для {name}")
+        return
+    base = _settings.base_url or prov.base_url
+    if not base:
+        push("model_check_done", running=False, done=0, total=0, up=0,
+             error=f"нет endpoint для {name}")
+        return
+    url = base.rstrip("/") + "/chat/completions"
+
+    ids = _catalog_models(name)
+    total = len(ids)
+    with _check_lock:
+        _check_progress["total"] = total
+    up: list[str] = []
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for done, (mid, ok) in enumerate(
+                ex.map(lambda m: (m, _probe_model(url, keys, m)), ids), 1):
+            if ok:
+                up.append(mid)
+            with _check_lock:
+                _check_progress["done"] = done
+                _check_progress["up"] = len(up)
+            if done % 5 == 0 or done == total:
+                push("model_check", done=done, total=total, up=len(up))
+    try:
+        (_settings.home / "models_ok.json").write_text(
+            json.dumps({"provider": name, "ts": datetime.now().isoformat(timespec="seconds"),
+                        "up": up}, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # BLE001
+        pass
 
 
 # --------------------------------------------------------------- history
@@ -723,6 +846,9 @@ class Handler(BaseHTTPRequestHandler):
             msg = _apply_model(body.get("provider", ""), body.get("model", ""),
                                body.get("small", ""))
             self._json({"ok": True, "text": msg, **_model_payload()})
+        elif path == "/api/model/check":
+            msg = start_model_check(body.get("provider") or None)
+            self._json({"ok": True, "text": msg, **dict(_check_progress)})
         elif path == "/api/memory":
             text = _memory_append(body.get("file", ""), body.get("text", ""))
             self._json({"ok": True, "text": text})
