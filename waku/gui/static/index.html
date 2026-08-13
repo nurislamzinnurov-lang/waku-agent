@@ -215,6 +215,18 @@
         </div>
       </div>
       <div class="settings-block">
+        <div class="settings-row">
+          <label>API-ключ</label>
+          <input id="set-key" type="password" class="key-input" placeholder="sk-…" autocomplete="off">
+          <button id="btn-key-save" class="btn">Сохранить ключ</button>
+          <span id="key-status" class="chip muted-chip"></span>
+        </div>
+        <div class="settings-row">
+          <label></label>
+          <span class="key-hint" id="key-hint"></span>
+        </div>
+      </div>
+      <div class="settings-block">
         <div class="settings-row"><label>Путь .env</label><code id="env-path" class="path"></code></div>
         <div class="settings-row"><label>Папка .waku</label><code id="home-path" class="path"></code></div>
         <div class="settings-row"><label>Использовано токенов</label><code id="usage-line" class="path"></code></div>

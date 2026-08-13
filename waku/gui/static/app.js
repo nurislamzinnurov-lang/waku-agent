@@ -344,6 +344,7 @@ async function loadModelInfo() {
     $("#home-path").textContent = state.model.home;
     renderModelChips();
     renderCheckStatus();
+    loadKeyInfo();
     if (!state.model.checked && !state.model.check.running) startModelCheck();
   } catch (_) {}
 }
@@ -363,6 +364,41 @@ function renderCheckStatus() {
     el.classList.remove("primary");
   }
 }
+
+const KEY_HINTS = {
+  "DASHSCOPE_API_KEYS": "DashScope: создай ключ на bailian.console.aliyun.com (вкладка API-KEY). Бесплатные модели qwen-серии.",
+  "OPENROUTER_API_KEY": "OpenRouter: openrouter.ai → Keys. Один ключ на сотни моделей, есть бесплатные.",
+  "ANTHROPIC_API_KEY": "Anthropic: console.anthropic.com → API Keys. Модели Claude.",
+  "GEMINI_API_KEY": "Google AI Studio: aistudio.google.com → Get API key. Модели Gemini.",
+  "DEEPSEEK_API_KEY": "DeepSeek: platform.deepseek.com → API Keys.",
+  "OPENAI_API_KEY": "OpenAI: platform.openai.com → API keys.",
+};
+
+async function loadKeyInfo() {
+  try {
+    const r = await fetch("/api/key");
+    const k = await r.json();
+    $("#key-status").textContent = k.set ? `ключ задан (${k.env})` : `ключ не задан (${k.env})`;
+    $("#key-hint").textContent = KEY_HINTS[k.env] || "";
+  } catch (_) {}
+}
+
+$("#btn-key-save").addEventListener("click", async () => {
+  const value = $("#set-key").value.trim();
+  if (!value) {
+    $("#key-status").textContent = "вставь ключ в поле выше";
+    return;
+  }
+  $("#key-status").textContent = "сохраняю…";
+  const r = await post("/api/key", { value });
+  if (r && r.set) {
+    $("#key-status").textContent = r.text;
+    $("#set-key").value = "";
+    state.model = { ...state.model, ...r };
+  } else {
+    $("#key-status").textContent = (r && r.text) || (r && r.error) || "ошибка";
+  }
+});
 
 $("#btn-model-check").addEventListener("click", () => {
   startModelCheck();

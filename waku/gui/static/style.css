@@ -516,6 +516,22 @@ body {
 
 .settings-row .select { flex: 1; max-width: none; }
 
+.key-input {
+  flex: 1;
+  background: var(--element);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 9px 12px;
+  outline: none;
+}
+
+.key-input:focus { border-color: var(--border-active); }
+
+.key-hint { font-size: 12px; color: var(--muted); }
+
 .path { font-family: var(--mono); font-size: 12px; color: var(--secondary); }
 
 /* ------------------------------------------------ composer foot */

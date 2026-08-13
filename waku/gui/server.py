@@ -34,6 +34,7 @@ API surface (all JSON except / and /static/*):
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import threading
 from datetime import datetime
@@ -281,6 +282,43 @@ def _stream_proc(proc: subprocess.Popen) -> None:
 
 
 # ---------------------------------------------------------------- model
+
+def _key_env_var(provider: str) -> str:
+    """Which env var holds the API key for a provider (models.py PROVIDERS)."""
+    try:
+        from waku.loop.models import PROVIDERS
+        return PROVIDERS[provider].key_env
+    except Exception:  # BLE001: unknown provider -> fall back to the generic var
+        return "WAKU_API_KEY"
+
+
+def _key_payload() -> dict:
+    env = _key_env_var(_settings.provider)
+    return {"env": env, "set": bool(os.getenv(env, "").strip())}
+
+
+def _apply_key(value: str) -> str:
+    """Persist the API key for the current provider to .env and rebuild the
+    LLM client live — no restart, no manual file editing."""
+    from dotenv import set_key
+    from waku.loop.models import get_client
+
+    env = _key_env_var(_settings.provider)
+    try:
+        set_key(str(_ENV_PATH), env, value)
+        os.environ[env] = value
+    except Exception as exc:  # BLE001: persistence is best-effort
+        return f"ключ не сохранился в .env: {exc}"
+    s = _settings
+    try:
+        new_client = get_client(s)
+    except Exception as exc:  # BLE001: a bad key must not kill the window
+        return f"ключ записан, но клиент не собрался: {exc}"
+    _waku.client = new_client
+    if getattr(_waku, "memory", None) is not None:
+        _waku.memory.client = new_client
+    masked = value[:6] + "…" + value[-4:] if len(value) > 12 else "…"
+    return f"ключ {env} сохранён ({masked})"
 
 def _apply_model(provider: str, model: str, small: str = "") -> str:
     """Switch provider/model LIVE: rebuild the LLM client (the loop reads
@@ -753,6 +791,8 @@ class Handler(BaseHTTPRequestHandler):
             })
         elif path == "/api/model":
             self._json(_model_payload())
+        elif path == "/api/key":
+            self._json(_key_payload())
         elif path == "/api/history":
             sid = (parse_qs(urlparse(self.path).query).get("sid") or [""])[0]
             self._json({"sid": sid or _waku.session.session_id,
@@ -855,6 +895,13 @@ class Handler(BaseHTTPRequestHandler):
             msg = _apply_model(body.get("provider", ""), body.get("model", ""),
                                body.get("small", ""))
             self._json({"ok": True, "text": msg, **_model_payload()})
+        elif path == "/api/key":
+            value = (body.get("value") or "").strip()
+            if not value:
+                self._json({"ok": False, "error": "пустой ключ"})
+                return
+            msg = _apply_key(value)
+            self._json({"ok": True, "text": msg, **_key_payload()})
         elif path == "/api/model/check":
             msg = start_model_check(body.get("provider") or None)
             self._json({"ok": True, "text": msg, **dict(_check_progress)})
