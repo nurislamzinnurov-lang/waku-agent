@@ -13,7 +13,7 @@ echo    GORD - агент, который улучшает себя
 echo    (github.com/nurislamzinnurov-lang/GORD)
 echo  ============================================
 echo.
-echo   [1] Чат с агентом (CLI, DashScope x5 ключей)
+echo   [1] Чат с агентом (TUI в стиле Hermes, DashScope x5 ключей)
 echo   [2] Свой AI-агрегатор (порт 8787, OpenAI-совместимый)
 echo   [3] Дашборд waku (порт 7777)
 echo   [4] SELFIMPROVE - агент улучшает свою оболочку (dry run)
@@ -43,8 +43,8 @@ if "%c%"=="0" exit /b
 goto menu
 
 :chat
-echo Запуск чата... (выход из чата: /quit, долгие задачи: /checkpoint)
-call waku.bat
+echo Запуск TUI-чата... (команды: /quit /memory /resume /checkpoint /help)
+uv run --extra tui waku tui
 goto menu
 
 :router
