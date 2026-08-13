@@ -117,19 +117,23 @@ def _sessions_payload() -> list[dict]:
     return out
 
 
-def _render_tool(ev: dict) -> str:
-    args = ", ".join(f"{k}={str(v)[:40]}" for k, v in (ev.get("args") or {}).items())
+def _render_tool(ev: dict) -> dict:
+    args = ", ".join(f"{k}={str(v)[:60]}" for k, v in (ev.get("args") or {}).items())
     output = str(ev.get("output") or "")
     preview = output[:500].replace("\n", " ")[:500]
-    return f"инструмент · {ev.get('tool')}\n({args})\n{preview}"
+    return {"tool": str(ev.get("tool") or ""), "args": args[:200],
+            "preview": preview, "full": output[:2000]}
 
 
 def _run_turn(user: str) -> None:
     """Worker thread: same lifecycle as the TUI turn, events -> SSE."""
     reply_parts: list[str] = []
 
-    class StopTurn(Exception):
-        pass
+    class StopTurn(BaseException):
+        """BaseException on purpose: agent.py's `except Exception` stream
+        fallback would otherwise swallow the abort and the model would keep
+        answering through a plain (non-streaming) call — the exact bug where
+        'Стоп' looks dead."""
 
     def observer(kind: str, ev: dict) -> None:
         if _STOP.is_set():
@@ -138,7 +142,7 @@ def _run_turn(user: str) -> None:
             reply_parts.append(ev.get("delta", ""))
             push("text", delta=ev.get("delta", ""), full="".join(reply_parts))
         elif kind == "tool":
-            push("tool", text=_render_tool(ev))
+            push("tool", **_render_tool(ev))
         elif kind == "gate":
             push("gate", decision=ev.get("decision", ""),
                  reason=ev.get("reason", ""))
@@ -807,6 +811,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/stop":
             if _busy:
                 _STOP.set()
+                # reset the UI immediately — the turn's finally block also
+                # pushes it, but after the SDK unwinds the stream (which can
+                # take seconds), and the Stop button must not look frozen
+                _busy = False
+                push("busy", busy=False)
             self._json({"ok": True})
         elif path == "/api/session":
             action = body.get("action")

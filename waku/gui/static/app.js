@@ -129,6 +129,29 @@ function addEvent(text) {
   return el;
 }
 
+function addToolBox(t) {
+  if (typingEl) typingEl.remove();
+  const el = document.createElement("div");
+  el.className = "toolbox";
+  const body = (t.full && t.full.trim()) ? t.full : (t.preview || "…");
+  el.innerHTML =
+    `<div class="toolbox-head">
+       <span class="tb-toggle">▶</span>
+       <span class="tb-name">${esc(t.tool)}</span>
+       <span class="tb-args">${esc(t.args || "")}</span>
+     </div>
+     <div class="toolbox-body">${esc(body)}</div>`;
+  el.querySelector(".toolbox-head").addEventListener("click", () =>
+    el.classList.toggle("open"));
+  msgs.appendChild(el);
+  scrollBottom();
+  return el;
+}
+
+$("#btn-collapse-tools").addEventListener("click", () => {
+  document.querySelectorAll(".toolbox.open").forEach((t) => t.classList.remove("open"));
+});
+
 let curMsg = null;
 let typingEl = null;
 
@@ -688,7 +711,7 @@ function handle(ev) {
       streamDelta(ev.full);
       break;
     case "tool":
-      addEvent(`— <code>${esc(ev.text)}</code>`);
+      addToolBox(ev);
       break;
     case "gate":
       addEvent(`— память · ${esc(ev.decision)}${ev.reason ? " — " + esc(String(ev.reason).slice(0, 120)) : ""}`);
