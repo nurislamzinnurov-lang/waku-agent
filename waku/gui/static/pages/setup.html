@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Установка — GORD Справочник</title>
+<link rel="stylesheet" href="/pages/pages.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">GORD <span>Справочник</span></div>
+  <nav>
+    <a href="/pages/index.html">Обзор</a>
+    <a href="/pages/keys.html">Ключи</a>
+    <a href="/pages/models.html">Модели</a>
+    <a href="/pages/setup.html" class="active">Установка</a>
+    <a href="/pages/cheats.html">Шпаргалка</a>
+  </nav>
+</header>
+<main>
+  <h1>Установка GORD на новую машину</h1>
+  <p class="sub">GORD — локальный помощник: всё хранится на твоём компьютере, ничего не уходит наружу. Нужен только Windows и интернет.</p>
+
+  <h2>Быстрый способ (нужна папка GORD-setup)</h2>
+  <ol>
+    <li>Передай другу папку <code>GORD-setup</code> (или архив <code>GORD-setup.zip</code>) — в ней готовые файлы установщика.</li>
+    <li>Пусть откроет <code>install.bat</code> двойным кликом и дождётся конца (~5 минут: скачает Python и зависимости один раз).</li>
+    <li>На рабочем столе появится ярлык <b>GORD</b> — с него и запускается окно.</li>
+    <li>В окне открыть <b>Настройки</b>, выбрать провайдера, вставить API-ключ и сохранить.</li>
+  </ol>
+
+  <h2>Вручную (когда есть исходники)</h2>
+  <pre><code># ставим uv (менеджер Python)
+irm https://astral.sh/uv/install.ps1 | iex
+
+# в корне проекта
+uv sync --extra tui --extra gui
+gord.bat          # или: uv run --extra gui waku gui</code></pre>
+
+  <h2>Где взять ключ</h2>
+  <table>
+    <tr><th>Провайдер</th><th>Как получить</th></tr>
+    <tr><td>DashScope (Qwen)</td><td>dashscope.console.aliyun.com — почта + телефон, до 1.5 млн токенов бесплатно</td></tr>
+    <tr><td>OpenRouter</td><td>openrouter.ai — завести аккаунт, пополнить от $1, ключ в настройках</td></tr>
+    <tr><td>Gemini</td><td>aistudio.google.com → Get API key → копия токена</td></tr>
+  </table>
+
+  <h2>Частые вопросы</h2>
+  <ul>
+    <li><b>Окно не открывается?</b> Проверь, что установка закончилась до конца и ярлык GORD на рабочем столе.</li>
+    <li><b>Модель отвечает ошибкой?</b> Ключ мог закончиться или «умереть» — вставь свежий в Настройках (как брать — на страничке «Ключи»).</li>
+    <li><b>Медленно работает?</b> Переключи модель на маленькую flash-версию — для простых вопросов её хватает.</li>
+    <li><b>Можно ли не вводить телефон и почту?</b> Нет — провайдеры требуют аккаунт, но данные уходят только им, не в GORD.</li>
+  </ul>
+
+  <div class="hint">GORD ничего не хранит в облаке: чаты, задачи, заметки и ключи лежат только в .waku-папке рядом с программой. Для переноса на другой компьютер достаточно перенести и её.</div>
+</main>
+</body>
+</html>

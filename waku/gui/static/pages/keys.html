@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ключи — GORD Справочник</title>
+<link rel="stylesheet" href="/pages/pages.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">GORD <span>Справочник</span></div>
+  <nav>
+    <a href="/pages/index.html">Обзор</a>
+    <a href="/pages/keys.html" class="active">Ключи</a>
+    <a href="/pages/models.html">Модели</a>
+    <a href="/pages/setup.html">Установка</a>
+    <a href="/pages/cheats.html">Шпаргалка</a>
+  </nav>
+</header>
+<main>
+  <h1>Ключи через Telegram</h1>
+  <p class="sub">Большинство бесплатных API-ключей для GORD раздают в открытых Telegram-каналах. Вот как их находить и подключать.</p>
+
+  <h2>Где искать</h2>
+  <ul>
+    <li>Открытые каналы, которые постят «ключи», «API», «AI ключи», «бесплатный доступ к GPT/Claude/DeepSeek».</li>
+    <li>Поиск прямо в Telegram: в поиске набери <code>AI ключи</code> или <code>API ключи канал</code> — листай публичные результаты.</li>
+    <li>Канал должен быть публичным (открывается по ссылке без подписки через <code>t.me/s/имя_канала</code>) — иначе парсер его не видит.</li>
+    <li>Бери каналы с активностью: свежие посты, много подписчиков, живые комментарии.</li>
+  </ul>
+
+  <h2>Как подключить к GORD</h2>
+  <ol>
+    <li>Открой <b>Настройки</b> в главном окне GORD и нажми <b>Сохранить ключ</b> — просто вставь токен в поле.</li>
+    <li>Выбери провайдера из списка — GORD сам подставит нужную переменную окружения.</li>
+    <li>Проверь работу: задай простой вопрос в чате.</li>
+  </ol>
+
+  <div class="hint">
+    Если ключ «умер» (модель отвечает ошибкой авторизации) — просто вставь следующий из канала. Ключи в таких каналах живут от нескольких часов до недель, поэтому держи канал в избранном и периодически обновляй.
+  </div>
+
+  <h2>Автосбор: keys-hunter</h2>
+  <p>В репозитории GORD есть парсер <code>keys-hunter</code>, который сам сканирует сохранённые каналы и собирает новые ключи:</p>
+  <pre><code>uv run skills/keys-hunter/keys_hunter.py channels add my_channel
+uv run skills/keys-hunter/keys_hunter.py auto</code></pre>
+  <p>Команда <code>auto</code> делает всё за один проход: собирает ключи из каналов, пингует их на живость и кладёт живые в пул роутера GORD. Статус и списки — командой <code>status</code>.</p>
+
+  <h2>Провайдеры с бесплатными лимитами</h2>
+  <table>
+    <tr><th>Провайдер</th><th>Что даёт бесплатно</th><th>Где брать ключ</th></tr>
+    <tr><td>DashScope (Qwen)</td><td>1.5 млн токенов новому аккаунту</td><td>dashscope.console.aliyun.com — регистрация по почте</td></tr>
+    <tr><td>OpenRouter</td><td>от $1 кредита на аккаунт, дешёвые модели</td><td>openrouter.ai — после пополнения</td></tr>
+    <tr><td>Gemini</td><td>free tier на API-ключи</td><td>aistudio.google.com → API key</td></tr>
+  </table>
+  <p class="small muted">GORD хранит ключи только локально, в файле <code>.env</code> — никуда их не отправляет.</p>
+</main>
+</body>
+</html>

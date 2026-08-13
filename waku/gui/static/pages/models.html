@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модели — GORD Справочник</title>
+<link rel="stylesheet" href="/pages/pages.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">GORD <span>Справочник</span></div>
+  <nav>
+    <a href="/pages/index.html">Обзор</a>
+    <a href="/pages/keys.html">Ключи</a>
+    <a href="/pages/models.html" class="active">Модели</a>
+    <a href="/pages/setup.html">Установка</a>
+    <a href="/pages/cheats.html">Шпаргалка</a>
+  </nav>
+</header>
+<main>
+  <h1>Рабочие модели</h1>
+  <p class="sub">Список собран из живого каталога GORD: показаны только модели, которые ответили на проверочный пинг.</p>
+
+  <div class="card">
+    <label for="prov">Провайдер</label>
+    <select id="prov" class="btn" style="margin-left:10px"></select>
+    <input id="find" class="btn" type="search" placeholder="фильтр по имени…" style="margin-left:10px; width:220px">
+    <span id="count" class="muted small" style="margin-left:10px"></span>
+  </div>
+  <table id="models">
+    <tr class="loading"><td>Загружаю список…</td></tr>
+  </table>
+
+  <h2>Чем что делать</h2>
+  <table>
+    <tr><th>Задача</th><th>Совет</th></tr>
+    <tr><td>Быстрые вопросы, черновики, пересказ</td><td>маленькая flash-модель — дешевле и шустрее</td></tr>
+    <tr><td>Код, рассуждения, длинные ответы</td><td>deepseek-r1 / v3 / qwen3.8-max — заметно умнее на сложном</td></tr>
+    <tr><td>Много сообщений подряд</td><td>qwen3.8-max или qwen-max с длинным контекстом</td></tr>
+  </table>
+
+  <div class="hint">Если нужная модель не отвечает — нажми «Проверить модели» в Настройках GORD: пинг пройдёт за минуту-две и список обновится. Заметно мёртвые модели каталог скрывает автоматически.</div>
+</main>
+<script>
+const provSel = document.getElementById("prov");
+const find = document.getElementById("find");
+const table = document.getElementById("models");
+const count = document.getElementById("count");
+
+function render(payload) {
+  const catalog = payload.catalog || {};
+  const names = Object.keys(catalog);
+  if (!names.length) return;
+  const cur = payload.provider && catalog[payload.provider] ? payload.provider : names[0];
+  names.forEach(n => {
+    const o = document.createElement("option");
+    o.value = n; o.textContent = n + (n === payload.provider ? " (сейчас)" : "");
+    provSel.appendChild(o);
+  });
+  provSel.value = cur;
+  provSel.onchange = () => draw(catalog, provSel.value);
+  draw(catalog, cur);
+  provSel.onchange();
+  find.oninput = () => draw(catalog, provSel.value);
+}
+function draw(catalog, provider) {
+  let ids = (catalog[provider] || []).slice();
+  const q = find.value.trim().toLowerCase();
+  if (q) ids = ids.filter(m => m.toLowerCase().includes(q));
+  count.textContent = ids.length + " моделей";
+  table.innerHTML = ids.length
+    ? ids.map(m => "<tr><td><code>" + sc(m) + "</code></td></tr>").join("")
+    : '<tr><td class="muted">ничего не нашлось</td></tr>';
+}
+function sc(v) { return String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+fetch("/api/model").then(r => r.json()).then(render).catch(() => {
+  table.innerHTML = '<tr><td class="muted">Не удалось загрузить каталог — открой страничку из окна GORD.</td></tr>';
+});
+</script>
+</body>
+</html>

@@ -662,6 +662,56 @@ def _skills_payload() -> list[dict]:
 
 # --------------------------------------------------------------- usage
 
+def _tasks_file() -> Path:
+    return _settings.home / "tasks.json"
+
+
+def _tasks_payload() -> dict:
+    tasks = []
+    try:
+        data = json.loads(_tasks_file().read_text(encoding="utf-8"))
+        tasks = data.get("tasks", []) if isinstance(data, dict) else []
+    except Exception:  # BLE001: no file yet / broken file -> empty view
+        pass
+    return {"tasks": tasks}
+
+
+def _tasks_action(body: dict) -> str:
+    from waku.tools import tasks as tm
+    home = _settings.home
+    current = tm._load(home)
+    action = body.get("action", "")
+    if action == "add":
+        title = (body.get("title") or "").strip()
+        if not title:
+            return "пустое название задачи"
+        tid = tm._next_id(current)
+        current.append({"id": tid, "title": title[:200],
+                        "detail": (body.get("detail") or "").strip()[:2000],
+                        "status": "todo",
+                        "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+        tm._save(home, current)
+        return f"задача #{tid} создана"
+    if action == "set":
+        try:
+            tid = int(body.get("id", 0))
+        except (TypeError, ValueError):
+            return "id должен быть числом"
+        target = next((t for t in current if t.get("id") == tid), None)
+        if target is None:
+            return f"задачи #{tid} нет"
+        target["status"] = (body.get("status") or "todo").strip() or "todo"
+        tm._save(home, current)
+        return f"задача #{tid}: {target['status']}"
+    if action == "del":
+        try:
+            tid = int(body.get("id", 0))
+        except (TypeError, ValueError):
+            return "id должен быть числом"
+        tm._save(home, [t for t in current if t.get("id") != tid])
+        return f"задача #{tid} удалена"
+    return "unknown action (add|set|del)"
+
 def _usage_payload() -> dict:
     p = _settings.home / "usage.jsonl"
     total_in = total_out = rows = today_in = today_out = 0
@@ -821,6 +871,8 @@ class Handler(BaseHTTPRequestHandler):
             self._file("index.html")
         elif path.startswith("/static/"):
             self._file(Path(path).name)
+        elif path.startswith("/pages/"):
+            self._file(Path("pages") / Path(path).name)
         elif path == "/api/stream":
             self._sse()
         elif path == "/api/state":
@@ -862,6 +914,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(found)
         elif path == "/api/usage":
             self._json(_usage_payload())
+        elif path == "/api/tasks":
+            self._json(_tasks_payload())
         elif path == "/api/agents":
             global _agents_data, _agents_probing
             _agents_data = _load_agents()
@@ -958,6 +1012,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/memory":
             text = _memory_append(body.get("file", ""), body.get("text", ""))
             self._json({"ok": True, "text": text})
+        elif path == "/api/tasks":
+            text = _tasks_action(body)
+            self._json({"ok": True, "text": text, **_tasks_payload()})
         elif path == "/api/term":
             self._json({"ok": True})
             _run_term(body.get("cmd", ""))

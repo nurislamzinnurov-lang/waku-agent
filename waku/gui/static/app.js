@@ -40,6 +40,7 @@ document.querySelectorAll(".tab").forEach((tab) => {
     tab.classList.add("active");
     $("#pane-" + tab.dataset.tab).classList.add("active");
     if (tab.dataset.tab === "memory") loadMemory();
+    if (tab.dataset.tab === "tasks") loadTasks();
     if (tab.dataset.tab === "skills") loadSkills();
     if (tab.dataset.tab === "settings") loadModelInfo();
   });
@@ -545,6 +546,66 @@ function fmtNum(n) {
   if (n >= 1000) return (n / 1000).toFixed(1) + "k";
   return String(n);
 }
+
+/* ---------------------------------------------------------- tasks */
+
+async function loadTasks() {
+  try {
+    const r = await fetch("/api/tasks");
+    const data = await r.json();
+    renderTasks(data.tasks || []);
+  } catch (_) {}
+}
+
+function renderTasks(tasks) {
+  const box = $("#tasks-list");
+  box.innerHTML = "";
+  if (!tasks.length) {
+    box.innerHTML = '<div class="empty-hint">Задач нет. Попроси GORD сделать что-то большое — он сам распишет план.</div>';
+    return;
+  }
+  tasks.forEach((t) => {
+    const row = document.createElement("div");
+    row.className = "task-row" + (t.status === "done" ? " done" : "");
+    const label = { todo: "в очереди", in_progress: "выполняю", done: "готово", blocked: "застряло" }[t.status] || t.status;
+    row.innerHTML =
+      `<div class="t-id">#${esc(String(t.id))}</div>
+       <div class="t-main">
+         <div class="t-title">${esc(t.title || "")}</div>
+         ${t.detail ? `<div class="t-detail">${esc(String(t.detail).slice(0, 300))}</div>` : ""}
+         <div class="t-meta">${esc(t.created || "")}</div>
+       </div>
+       <div class="t-actions">
+         <select class="select t-status" title="статус">
+           <option value="todo" ${t.status === "todo" ? "selected" : ""}>в очереди</option>
+           <option value="in_progress" ${t.status === "in_progress" ? "selected" : ""}>выполняю</option>
+           <option value="done" ${t.status === "done" ? "selected" : ""}>готово</option>
+           <option value="blocked" ${t.status === "blocked" ? "selected" : ""}>застряло</option>
+         </select>
+         <button class="s-del t-del" title="удалить">✕</button>
+       </div>`;
+    row.querySelector(".t-status").addEventListener("change", async (e) => {
+      await post("/api/tasks", { action: "set", id: t.id, status: e.target.value });
+      loadTasks();
+    });
+    row.querySelector(".t-del").addEventListener("click", async () => {
+      await post("/api/tasks", { action: "del", id: t.id });
+      loadTasks();
+    });
+    box.appendChild(row);
+  });
+}
+
+$("#btn-task-add").addEventListener("click", async () => {
+  const title = $("#task-title").value.trim();
+  if (!title) { $("#tasks-status").textContent = "введи название"; return; }
+  $("#tasks-status").textContent = "добавляю…";
+  const r = await post("/api/tasks", { action: "add", title });
+  $("#task-title").value = "";
+  $("#tasks-status").textContent = (r && r.text) || "ошибка";
+  loadTasks();
+});
+$("#task-title").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btn-task-add").click(); });
 
 /* ---------------------------------------------------------- search */
 

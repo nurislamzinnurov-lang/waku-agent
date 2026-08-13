@@ -1,0 +1,75 @@
+/* GORD Справочник — общий стиль (opencode-палитра, монохром) */
+:root {
+  --bg: #0a0a0a; --panel: #141414; --element: #1e1e1e; --hover: #282828;
+  --text: #eeeeee; --muted: #808080; --border: #3c3c3c; --border-active: #606060;
+  --primary: #fab283; --secondary: #5c9cf5; --success: #38b764; --error: #ff5f56;
+  --mono: "Cascadia Code", Consolas, "JetBrains Mono", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.6 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  padding: 0 0 60px;
+}
+header.top {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 26px; border-bottom: 1px solid var(--border);
+  background: var(--panel); position: sticky; top: 0; z-index: 5;
+}
+header.top .brand { font-weight: 600; font-size: 15px; }
+header.top .brand span { color: var(--secondary); }
+nav { display: flex; gap: 4px; margin-left: 18px; flex-wrap: wrap; }
+nav a {
+  color: var(--muted); text-decoration: none; font-size: 13px;
+  padding: 4px 10px; border-radius: 5px;
+}
+nav a:hover { background: var(--hover); color: var(--text); }
+nav a.active { color: var(--text); background: var(--element); }
+main { max-width: 880px; margin: 26px auto 0; padding: 0 26px; }
+h1 { font-size: 20px; font-weight: 650; margin-bottom: 4px; }
+h2 { font-size: 15px; font-weight: 600; margin: 26px 0 10px; }
+p.sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+a { color: var(--secondary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre {
+  font-family: var(--mono); font-size: 12.5px;
+  background: var(--element); border: 1px solid var(--border); border-radius: 5px;
+}
+code { padding: 1px 6px; color: var(--secondary); }
+pre { padding: 12px 14px; overflow-x: auto; margin: 10px 0; color: var(--text); }
+pre code { background: none; border: none; padding: 0; color: inherit; }
+.card {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 18px; margin: 12px 0;
+}
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.tile {
+  display: block; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 18px; text-decoration: none; color: var(--text);
+}
+.tile:hover { border-color: var(--border-active); background: var(--hover); text-decoration: none; }
+.tile b { display: block; font-size: 14px; margin-bottom: 4px; }
+.tile span { color: var(--muted); font-size: 12.5px; }
+ul, ol { padding-left: 22px; margin: 8px 0; }
+li { margin: 5px 0; }
+li::marker { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.status { display: inline-flex; align-items: center; gap: 7px; padding: 2px 0; font-size: 13px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.dot.ok { background: var(--success); }
+.dot.bad { background: var(--error); }
+.dot.warn { background: var(--primary); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.btn {
+  display: inline-block; background: var(--element); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 14px;
+  font-size: 13px; cursor: pointer;
+}
+.btn:hover { background: var(--hover); border-color: var(--border-active); }
+.hint { border-left: 2px solid var(--primary); padding: 8px 12px; margin: 12px 0;
+        background: var(--panel); border-radius: 0 6px 6px 0; font-size: 13px; color: var(--muted); }
+#live { min-height: 30px; }
+tr.loading td { color: var(--muted); }

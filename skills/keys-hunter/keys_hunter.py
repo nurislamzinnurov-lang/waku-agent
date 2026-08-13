@@ -308,6 +308,17 @@ def cmd_fetch(args, store: Store) -> int:
     return 0
 
 
+def cmd_auto(args, store: Store) -> int:
+    """One-shot: fetch new keys -> ping them -> promote alive ones."""
+    import types
+    fetch_args = types.SimpleNamespace(channels=args.channels or None, deep=args.deep)
+    rc = cmd_fetch(fetch_args, store)
+    check_args = types.SimpleNamespace(base=args.base, timeout=args.timeout)
+    rc |= cmd_check(check_args, store)
+    rc |= cmd_promote(check_args, store)
+    return rc
+
+
 def probe(key: str, provider: str, base: str | None = None,
            timeout: float = 12.0) -> tuple[bool | None, str]:
     """One cheap liveness probe. Returns (alive, note) where alive is
@@ -457,6 +468,12 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("fetch", help="scan channels and store new keys")
     f.add_argument("channels", nargs="*", help="channel usernames; default: saved list")
     f.add_argument("--deep", type=int, default=1, help="history pages per channel")
+    a = sub.add_parser("auto", help="fetch -> check -> promote in one run")
+    a.add_argument("channels", nargs="*", help="channel usernames; default: saved list")
+    a.add_argument("--deep", type=int, default=1, help="history pages per channel")
+    a.add_argument("--base", default=None,
+                   help="OpenAI-compatible base URL to test generic sk- tokens")
+    a.add_argument("--timeout", type=float, default=12.0, help="per-request timeout")
     s = sub.add_parser("status", help="summary of keys.json")
     ck = sub.add_parser("check", help="ping stored keys; stamp alive/checked_at")
     ck.add_argument("--base", default=None,
@@ -471,6 +488,8 @@ def main(argv: list[str] | None = None) -> int:
     store = Store(home)
     if args.cmd == "fetch":
         return cmd_fetch(args, store)
+    if args.cmd == "auto":
+        return cmd_auto(args, store)
     if args.cmd == "check":
         return cmd_check(args, store)
     if args.cmd == "promote":

@@ -192,6 +192,10 @@ body {
 .pane { display: none; flex: 1; min-height: 0; }
 .pane.active { display: flex; flex-direction: column; }
 
+.pane-fill { overflow-y: hidden !important; }
+
+#docs-frame { flex: 1; width: 100%; border: 0; background: var(--bg); min-height: 0; }
+
 /* ------------------------------------------------ chat */
 
 #pane-chat { padding: 0; }
@@ -553,6 +557,56 @@ body {
 }
 
 .autoscroll input { accent-color: var(--muted); }
+
+/* ------------------------------------------------ tasks */
+
+.tasks-toolbar {
+  display: flex;
+  gap: 10px;
+  padding: 4px 24px 12px;
+  align-items: center;
+}
+
+.tasks-toolbar .key-input { flex: 1; max-width: 420px; }
+
+.tasks-list { padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 6px; }
+
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+
+.task-row.done { opacity: 0.55; }
+
+.task-row.done .t-title { text-decoration: line-through; }
+
+.t-id {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.t-main { flex: 1; min-width: 0; }
+
+.t-title { font-size: 13.5px; font-weight: 550; }
+
+.t-detail { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+
+.t-meta { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+.t-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
+.t-status { padding: 4px 8px; font-size: 12px; }
+
+.t-del { opacity: 1; }
+
+/* ------------------------------------------------ scrollbars */
 
 /* ------------------------------------------------ scrollbars */
 

@@ -25,6 +25,8 @@
       <button class="tab active" data-tab="chat">Чат</button>
       <button class="tab" data-tab="search">Поиск</button>
       <button class="tab" data-tab="memory">Память</button>
+      <button class="tab" data-tab="tasks">Задачи</button>
+      <button class="tab" data-tab="docs">Справочник</button>
       <button class="tab" data-tab="agents">Агенты</button>
       <button class="tab" data-tab="ops">Операции</button>
       <button class="tab" data-tab="term">Терминал</button>
@@ -185,6 +187,23 @@
         </div>
         <pre id="skill-content" class="pre"></pre>
       </div>
+    </section>
+
+    <section id="pane-tasks" class="pane">
+      <div class="pane-head">
+        <h2>Задачи</h2>
+        <p class="pane-sub">План работ: GORD сам раскладывает большие просьбы на шаги и отмечает прогресс. Задачи GORD и ты видите одинаково.</p>
+      </div>
+      <div class="tasks-toolbar">
+        <input id="task-title" class="key-input" placeholder="Новая задача…">
+        <button id="btn-task-add" class="btn">Добавить</button>
+        <span id="tasks-status" class="chip muted-chip"></span>
+      </div>
+      <div id="tasks-list" class="tasks-list"></div>
+    </section>
+
+    <section id="pane-docs" class="pane pane-fill">
+      <iframe id="docs-frame" title="Справочник GORD" src="/pages/index.html"></iframe>
     </section>
 
     <section id="pane-settings" class="pane">

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шпаргалка — GORD Справочник</title>
+<link rel="stylesheet" href="/pages/pages.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">GORD <span>Справочник</span></div>
+  <nav>
+    <a href="/pages/index.html">Обзор</a>
+    <a href="/pages/keys.html">Ключи</a>
+    <a href="/pages/models.html">Модели</a>
+    <a href="/pages/setup.html">Установка</a>
+    <a href="/pages/cheats.html" class="active">Шпаргалка</a>
+  </nav>
+</header>
+<main>
+  <h1>Шпаргалка</h1>
+  <p class="sub">Команды и лимиты, которые чаще всего нужны под рукой.</p>
+
+  <h2>Запуск</h2>
+  <table>
+    <tr><th>Что</th><th>Команда</th></tr>
+    <tr><td>Графическое окно</td><td><code>gord.bat</code> или <code>uv run --extra gui waku gui</code></td></tr>
+    <tr><td>Терминальный интерфейс</td><td><code>uv run --extra tui waku tui</code></td></tr>
+    <tr><td>Голосовой ввод</td><td><code>uv run --extra voice waku voice</code></td></tr>
+  </table>
+
+  <h2>Модели и ключи</h2>
+  <table>
+    <tr><th>Что</th><th>Как</th></tr>
+    <tr><td>Сменить модель</td><td>выпадающий список у поля ввода (живая смена, без перезапуска)</td></tr>
+    <tr><td>Ввести ключ</td><td>вкладка Настройки → поле API-ключ → Сохранить</td></tr>
+    <tr><td>Обновить список рабочих моделей</td><td>Настройки → «Проверить модели» (пинг ~1–2 минуты)</td></tr>
+    <tr><td>Собрать ключи из TG-каналов</td><td><code>uv run skills/keys-hunter/keys_hunter.py auto</code></td></tr>
+    <tr><td>Добавить канал для сбора</td><td><code>... keys_hunter.py channels add имя_канала</code></td></tr>
+    <tr><td>Статус ключей</td><td><code>... keys_hunter.py status</code></td></tr>
+  </table>
+
+  <h2>Память и задачи</h2>
+  <table>
+    <tr><th>Что</th><th>Как</th></tr>
+    <tr><td>Вспомнить, о чём говорили</td><td>вкладка Память (SOUL / проекты / заметки)</td></tr>
+    <tr><td>Большая просьба в один абзац</td><td>GORD сам разобьёт её на задачи — смотреть во вкладке «Задачи»</td></tr>
+    <tr><td>Пометить шаг готовым</td><td>сменить статус рядом с задачей (готово / выполняю / застряло)</td></tr>
+  </table>
+
+  <h2>Бесплатные лимиты</h2>
+  <table>
+    <tr><th>Провайдер</th><th>Лимит</th><th>Примечание</th></tr>
+    <tr><td>DashScope</td><td>~1.5 млн токенов</td><td>самый щедрый старт, модели Qwen</td></tr>
+    <tr><td>OpenRouter</td><td>от $1 кредита</td><td>все модели через один ключ</td></tr>
+    <tr><td>Gemini</td><td>free tier</td><td>есть лимит запросов в минуту</td></tr>
+  </table>
+
+  <h2>Если что-то сломалось</h2>
+  <ol>
+    <li>Проверь, что ключ свежий (Настройки → статус ключа).</li>
+    <li>Проверь модели кнопкой «Проверить модели» — мёртвые отсеются.</li>
+    <li>Перезапусти окно GORD (закрой и открой ярлык заново).</li>
+    <li>Если падала установка: удали папку <code>.venv</code> и запусти <code>install.bat</code> ещё раз.</li>
+  </ol>
+
+  <div class="hint">Самая частая причина «модель молчит» — кончившийся ключ, а не поломка GORD. Вставляй запасной из TG-канала — и всё оживает.</div>
+</main>
+</body>
+</html>

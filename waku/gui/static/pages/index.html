@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GORD Справочник</title>
+<link rel="stylesheet" href="/pages/pages.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">GORD <span>Справочник</span></div>
+  <nav>
+    <a href="/pages/index.html" class="active">Обзор</a>
+    <a href="/pages/keys.html">Ключи</a>
+    <a href="/pages/models.html">Модели</a>
+    <a href="/pages/setup.html">Установка</a>
+    <a href="/pages/cheats.html">Шпаргалка</a>
+  </nav>
+</header>
+<main>
+  <h1>Справочник GORD</h1>
+  <p class="sub">Короткие странички про ключи, модели, установку и команды. Открыты в отдельном окне, чтобы не мешать чату.</p>
+
+  <div id="live">
+    <div class="card">
+      <div class="status"><span class="dot"></span><span>Проверяю состояние…</span></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <a class="tile" href="/pages/keys.html">
+      <b>Ключи через Telegram</b>
+      <span>Где брать API-ключи, как их проверять и подключать к GORD.</span>
+    </a>
+    <a class="tile" href="/pages/models.html">
+      <b>Модели</b>
+      <span>Рабочие модели и чем какую удобнее пользоваться.</span>
+    </a>
+    <a class="tile" href="/pages/setup.html">
+      <b>Установка</b>
+      <span>Как поставить GORD на новую машину за пару минут.</span>
+    </a>
+    <a class="tile" href="/pages/cheats.html">
+      <b>Шпаргалка</b>
+      <span>Команды и лимиты бесплатных провайдеров под рукой.</span>
+    </a>
+  </div>
+</main>
+<script>
+async function live() {
+  const box = document.getElementById("live");
+  try {
+    const [key, model, tasks] = await Promise.all([
+      fetch("/api/key").then(r => r.json()),
+      fetch("/api/model").then(r => r.json()),
+      fetch("/api/tasks").then(r => r.json()),
+    ]);
+    const due = (tasks.tasks || []).filter(t => t.status !== "done").length;
+    const cards = [];
+    cards.push(
+      '<div class="card"><div class="status">' +
+      '<span class="dot ' + (key.set ? "ok" : "bad") + '"></span>' +
+      '<span>API-ключ: ' + (key.set ? "установлен (" + (key.env || "") + ")" : "нет — вкладка Настройки") + '</span></div>' +
+      '<div class="status"><span class="dot ' + (key.set ? "ok" : "warn") + '"></span>' +
+      '<span>Модель: ' + sc(model.provider) + " / " + sc(model.model) + (model.checked ? "" : " (проверка моделей ещё не запускалась)") + '</span></div>' +
+      '<div class="status"><span class="dot ' + (due ? "warn" : "ok") + '"></span>' +
+      '<span>Задачи: ' + due + " открыто, " + ((tasks.tasks || []).length - due) + " готово</span></div></div>");
+    box.innerHTML = cards.join("");
+  } catch (e) {
+    box.innerHTML = '<div class="card"><div class="status"><span class="dot bad"></span><span>Не получилось связаться с GORD: ' + sc(String(e)) + "</span></div></div>";
+  }
+}
+function sc(v) { return String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+live();
+</script>
+</body>
+</html>
