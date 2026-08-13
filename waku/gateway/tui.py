@@ -24,7 +24,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import (
-    Button, Footer, Header, Input, Label, ListItem, ListView, Markdown,
+    Button, Input, Label, ListItem, ListView, Markdown,
     Static, TabbedContent, TabPane,
 )
 
@@ -53,93 +53,99 @@ COMMANDS = """
 **Горячие клавиши** — `esc` остановить генерацию, `ctrl+p` очистить экран чата, `tab` переключить вкладки, `ctrl+c` выход
 """
 
-# opencode skin: near-black graphite, indigo-violet accent, zinc text.
+# opencode skin: exact opencode palette.
+# background #0a0a0a · panel #141414 · element #1e1e1e · hover #282828
+# text #eeeeee · muted #808080 · accent #9d7cd8 · secondary #5c9cf5
+# border #3c3c3c · borderActive #606060 · success #38b764 · error #ff5f56
 DARK_CSS = """
 Screen {
-    background: #0b0b10;
+    background: #0a0a0a;
 }
-#header {
-    background: #0f0f16;
-    color: #e4e4e7;
-    height: 1;
-}
-#header HeaderTitle {
-    color: #a78bfa;
-    text-style: bold;
-}
-#statusbar {
-    height: 1;
-    background: #0f0f16;
-    color: #8b8b98;
-}
-#statusbar Label {
-    padding: 0 1;
-}
+/* ----- top: opencode-style tab bar (muted labels, accent active) ----- */
 #tabs {
     border: none;
-    background: #0b0b10;
+    background: #141414;
+    height: 1fr;
 }
 #tabs TabPane {
     border: none;
-    background: #0b0b10;
+    background: #0a0a0a;
     padding: 0 1;
 }
 TabbedContent > .tab-pane {
-    background: #0b0b10;
+    background: #0a0a0a;
 }
-TabbedContent > .tab-label {
-    color: #8b8b98;
+TabbedContent Tab {
+    color: #808080;
     padding: 0 3 0 0;
 }
-TabbedContent > .tab-label.--active {
-    color: #a78bfa;
+TabbedContent Tab:hover {
+    color: #eeeeee;
+}
+TabbedContent Tab.-active {
+    color: #9d7cd8;
     text-style: bold;
+}
+TabbedContent Tabs {
+    background: #141414;
 }
 /* ----- chat: session list on the left, thread on the right ----- */
 #chat-row {
     height: 1fr;
 }
 #session-side {
-    width: 34;
-    border-right: solid #1c1c24;
-    background: #0d0d13;
+    width: 42;
+    border-right: solid #3c3c3c;
+    background: #141414;
     height: 1fr;
 }
 #session-title {
-    height: 3;
-    padding: 1 1 0 1;
-    color: #6f6f7d;
+    padding: 0 1 1 1;
+    color: #eeeeee;
     text-style: bold;
+}
+#session-sub {
+    padding: 0 1 1 1;
+    color: #808080;
 }
 #session-side Button {
     width: 100%;
     margin: 0 1 1 1;
+    background: #1e1e1e;
+    color: #eeeeee;
+}
+#session-side Button:hover {
+    background: #282828;
+}
+#sidebar-ver {
+    padding: 1 1 0 1;
+    color: #808080;
 }
 #session-list {
     height: 1fr;
-    background: #0d0d13;
+    background: #141414;
 }
 #session-list ListItem {
+    layout: vertical;
     padding: 1 1;
-    border-top: solid #16161e;
 }
-#session-list ListItem:first-of-type {
-    border-top: none;
+#session-list ListItem:hover {
+    background: #1e1e1e;
 }
 #session-list ListItem.--highlight {
-    background: #23232e;
+    background: #1e1e1e;
 }
 #session-list ListItem.current {
-    background: #191925;
-}
-#session-list ListItem.current Label {
-    color: #a78bfa;
+    background: #282828;
 }
 #session-list .sec-name {
-    color: #d4d4de;
+    color: #eeeeee;
 }
 #session-list .sec-time {
-    color: #5f5f6b;
+    color: #808080;
+}
+#session-list ListItem.current .sec-name {
+    color: #9d7cd8;
 }
 #chat-col {
     height: 1fr;
@@ -151,24 +157,25 @@ TabbedContent > .tab-label.--active {
 #chat Markdown {
     margin: 0 0 2 0;
 }
+MarkdownBlock > .code_inline {
+    color: #5c9cf5;
+    background: #141414;
+}
 CodeBlock {
     margin: 1 0;
 }
+/* ----- prompt row: centered input, element box, focus border ----- */
 #promptrow {
     height: 3;
-    background: #0d0d13;
+    background: #0a0a0a;
     padding: 0 3;
-    border-top: solid #17171f;
+    align-horizontal: center;
 }
-#promptrow:focus-within {
-    background: #0f0f16;
-}
-/* prompt row: inline "working" spinner, no CLI prefix */
 #work-ind {
     display: none;
     height: 3;
     padding: 1 1 0 1;
-    color: #a78bfa;
+    color: #9d7cd8;
 }
 #work-ind.visible {
     display: block;
@@ -177,25 +184,39 @@ CodeBlock {
     width: 3;
     border: none;
     background: transparent;
-    color: #a78bfa;
+    color: #9d7cd8;
 }
 #work-text {
     width: 13;
     border: none;
     background: transparent;
-    color: #a78bfa;
+    color: #9d7cd8;
 }
 #message {
-    border: none;
-    background: transparent;
-    color: #e4e4e7;
+    width: 1fr;
+    max-width: 75;
+    border: solid #3c3c3c;
+    background: #1e1e1e;
+    color: #eeeeee;
     height: 3;
 }
 #message:focus {
-    border: none;
+    border: solid #606060;
 }
-#message .placeholder {
-    color: #5f5f6b;
+#message .textual-input-placeholder {
+    color: #808080;
+}
+/* ----- footer bar: directory left, statuses right (opencode) ----- */
+#footer {
+    height: 1;
+    background: #0a0a0a;
+    color: #808080;
+}
+#footer Label {
+    padding: 0 1;
+}
+#footer-space {
+    width: 1fr;
 }
 /* ----- Agents pane ----- */
 #agents-pane {
@@ -204,8 +225,8 @@ CodeBlock {
 }
 #agt-status {
     height: 1fr;
-    border: solid #1c1c24;
-    background: #0d0d13;
+    border: solid #3c3c3c;
+    background: #141414;
     padding: 0 1;
 }
 #agt-controls {
@@ -236,33 +257,36 @@ CodeBlock {
 }
 #ops-out {
     height: 1fr;
-    border: solid #1c1c24;
-    background: #0d0d13;
+    border: solid #3c3c3c;
+    background: #141414;
     padding: 0 1;
 }
 Button {
-    background: #1c1c24;
-    color: #e4e4e7;
+    background: #1e1e1e;
+    color: #eeeeee;
     border: none;
 }
 Button:hover {
-    background: #2a2a35;
+    background: #282828;
+}
+Button.primary {
+    background: #9d7cd8;
+    color: #0a0a0a;
+}
+Button.primary:hover {
+    background: #b394e8;
 }
 Button.violet {
-    background: #7c6cf6;
-    color: #ffffff;
+    background: #9d7cd8;
+    color: #0a0a0a;
 }
 Button.success {
-    background: #16a34a;
-    color: #ffffff;
+    background: #38b764;
+    color: #0a0a0a;
 }
 Button.error {
-    background: #dc2626;
-    color: #ffffff;
-}
-Footer {
-    background: #0f0f16;
-    color: #8b8b98;
+    background: #ff5f56;
+    color: #0a0a0a;
 }
 """
 
@@ -292,8 +316,6 @@ class GordTUI(App):
     # ------------------------------------------------------------- compose
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True, id="header")
-        yield Label(f"Сессия: {self._session_label()}", id="statusbar")
         with TabbedContent(initial="tab-chat", id="tabs"):
             with TabPane("Чат", id="tab-chat"):
                 yield from self._compose_chat()
@@ -301,7 +323,10 @@ class GordTUI(App):
                 yield from self._compose_agents()
             with TabPane("Операции", id="tab-ops"):
                 yield from self._compose_ops()
-        yield Footer()
+        with Horizontal(id="footer"):
+            yield Label("", id="footer-left")
+            yield Static("", id="footer-space")
+            yield Label("Ctrl+P очистить · Esc стоп", id="footer-right")
 
     def _session_label(self) -> str:
         sid = self.waku.session.session_id
@@ -310,9 +335,11 @@ class GordTUI(App):
     def _compose_chat(self):
         with Horizontal(id="chat-row"):
             with Vertical(id="session-side"):
-                yield Label("СЕССИИ", id="session-title")
-                yield Button("+ Новый чат", id="sec-new", variant="primary")
+                yield Label(self._session_label(), id="session-title")
+                yield Label(str(self.waku.settings.home), id="session-sub")
+                yield Button("+ Новый чат", id="sec-new")
                 yield ListView(id="session-list")
+                yield Label("• GORD 0.1", id="sidebar-ver")
             with Vertical(id="chat-col"):
                 with VerticalScroll(id="chat"):
                     yield Markdown("")
@@ -345,9 +372,23 @@ class GordTUI(App):
                 yield Button("Список сессий", id="sop-sessions")
             yield Static("", id="ops-out")
 
+    def _update_footer(self, busy: bool = False) -> None:
+        """opencode-style status bar: session left, hotkeys right."""
+        try:
+            left = self.query_one("#footer-left", Label)
+            right = self.query_one("#footer-right", Label)
+        except Exception:  # BLE001 — footer not composed yet
+            return
+        left.update(Text(f"Сессия: {self._session_label()}"))
+        if busy:
+            right.update("GORD думает… · Esc стоп")
+        else:
+            right.update("Ctrl+P очистить · Esc стоп")
+
     def on_mount(self) -> None:
         self.query_one("#message").focus()
         self.set_interval(3.0, self._refresh_agents)
+        self._update_footer()
         self._load_session_list()
         history = self.waku.memory.session_history(self.waku.session.session_id)
         if history:
@@ -382,6 +423,7 @@ class GordTUI(App):
             self._spinner = spirit
             self.query_one("#work-spin", Static).update(spirit)
             ind.add_class("visible")
+            self._update_footer(busy=True)
             if self._spinner_timer is None:
                 self._spinner_timer = self.set_interval(1 / 10, self._tick_spinner)
         else:
@@ -392,9 +434,7 @@ class GordTUI(App):
                 self._spinner_timer.stop()
                 self._spinner_timer = None
             self._spinner = None
-            self.query_one("#statusbar").update(
-                Text(f"Сессия: {self._session_label()}")
-            )
+            self._update_footer()
 
     def _tick_spinner(self) -> None:
         """Repaint the work indicator so the Rich spinner animates."""
@@ -440,11 +480,14 @@ class GordTUI(App):
         items = []
         for sid, last, count in self._session_rows():
             when = self._fmt_when(last) if last else "недавно"
-            items.append(ListItem(
-                Label(f"{sid}\n{when} · {count} сообщ.")
-            ))
+            mark = "• " if sid == current else ""
+            item = ListItem(
+                Label(f"{mark}{sid}", classes="sec-name"),
+                Label(f"{when} · {count} сообщ.", classes="sec-time"),
+            )
             if sid == current:
-                items[-1].classes = "current"
+                item.classes = "current"
+            items.append(item)
         # opencode-like: newest first, current one highlighted
         for item in items:
             lst.append(item)
@@ -500,7 +543,7 @@ class GordTUI(App):
             pass
         md.update("\n\n".join(self._buffer))
         self._append(f"> *сессия `{sid}`*")
-        self.query_one("#statusbar").update(Text(f"Сессия: {self._session_label()}"))
+        self._update_footer()
         self._load_session_list()
 
     # --------------------------------------------------------- chat events
@@ -609,7 +652,7 @@ class GordTUI(App):
         self._buffer = []
         self.query_one(Markdown).update("")
         self._append(f"> *новая сессия `{sid}`*")
-        self.query_one("#statusbar").update(Text(f"Сессия: {self._session_label()}"))
+        self._update_footer()
         self._load_session_list()
 
     def action_clear_chat(self) -> None:
