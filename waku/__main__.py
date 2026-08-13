@@ -1,6 +1,7 @@
 """Entrypoints — installed as the `waku` command (and `python -m waku`):
 
   waku                       chat in the terminal (default)
+  waku tui                   Hermes-style terminal cockpit (needs the [tui] extra)
   waku dashboard             the browser cockpit → localhost:7777 (+ Telegram if configured)
   waku voice                 talk to it (needs the [voice] extra)
   waku telegram              phone → laptop (needs TELEGRAM_BOT_TOKEN)
@@ -21,6 +22,10 @@ def main() -> None:
         from waku.gateway.cli import main as cli_main
 
         cli_main()
+    elif args[0] == "tui":
+        from waku.gateway.tui import main as tui_main
+
+        tui_main()
     elif args[0] == "dashboard":
         from waku.ops.dashboard import main as dash_main
 

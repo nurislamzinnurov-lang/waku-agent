@@ -78,9 +78,13 @@ supabase = [
 notion = [
     "notion-client>=2.5",
 ]
-# Optional: connect MCP servers (.waku/mcp.json)
+# Optional: MCP servers (.waku/mcp.json)
 mcp = [
     "mcp>=1.0",
+]
+# Optional: Hermes-style terminal cockpit (`waku tui`)
+tui = [
+    "textual>=8.0",
 ]
 dev = [
     "pytest>=8.0",
