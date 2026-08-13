@@ -41,27 +41,31 @@ class StopTurn(BaseException):
     into a full non-streaming call and the stop would be ignored."""
 
 COMMANDS = """
-**Slash commands**
-`/memory` — snapshot of state.db (facts, episodes, pending consolidation)
-`/resume` — continue the interrupted long-run task from its checkpoint
-`/checkpoint` — where long-run state lives
-`/agents` — who is running (router · HermesOps · ...), with start/stop
-`/new` — start a fresh chat thread (old one stays in the session list)
-`/help` — this screen
-`/quit` — exit (memory stays in state.db)
+**Команды**
+`/память` — снимок state.db (факты, эпизоды, ожидающая консолидация)
+`/продолжи` — продолжить прерванную долгую задачу из чекпойнта
+`/чекпойнт` — где живёт состояние долгих задач
+`/агенты` — кто запущен (router · HermesOps · ...), старт/стоп
+`/новый` — начать новый чат (старый останется в списке сессий)
+`/помощь` — этот экран
+`/выход` — выйти (память остаётся в state.db)
 
-**Hotkeys** — `esc` stop generation, `ctrl+p` clear the chat screen, `tab` switch tabs, `ctrl+c` quit
+**Горячие клавиши** — `esc` остановить генерацию, `ctrl+p` очистить экран чата, `tab` переключить вкладки, `ctrl+c` выход
 """
 
 # opencode skin: near-black graphite, indigo-violet accent, zinc text.
 DARK_CSS = """
 Screen {
-    background: #0a0a0f;
+    background: #0b0b10;
 }
 #header {
     background: #0f0f16;
     color: #e4e4e7;
     height: 1;
+}
+#header HeaderTitle {
+    color: #a78bfa;
+    text-style: bold;
 }
 #statusbar {
     height: 1;
@@ -73,19 +77,19 @@ Screen {
 }
 #tabs {
     border: none;
-    background: #0a0a0f;
+    background: #0b0b10;
 }
 #tabs TabPane {
     border: none;
-    background: #0a0a0f;
+    background: #0b0b10;
     padding: 0 1;
 }
 TabbedContent > .tab-pane {
-    background: #0a0a0f;
+    background: #0b0b10;
 }
 TabbedContent > .tab-label {
     color: #8b8b98;
-    padding: 0 2 0 0;
+    padding: 0 3 0 0;
 }
 TabbedContent > .tab-label.--active {
     color: #a78bfa;
@@ -104,7 +108,8 @@ TabbedContent > .tab-label.--active {
 #session-title {
     height: 3;
     padding: 1 1 0 1;
-    color: #8b8b98;
+    color: #6f6f7d;
+    text-style: bold;
 }
 #session-side Button {
     width: 100%;
@@ -115,13 +120,23 @@ TabbedContent > .tab-label.--active {
     background: #0d0d13;
 }
 #session-list ListItem {
-    padding: 0 1;
+    padding: 1 1;
+    border-top: solid #16161e;
+}
+#session-list ListItem:first-of-type {
+    border-top: none;
 }
 #session-list ListItem.--highlight {
-    background: #24242f;
+    background: #23232e;
 }
-#session-list Label {
-    color: #c9c9d4;
+#session-list ListItem.current {
+    background: #191925;
+}
+#session-list ListItem.current Label {
+    color: #a78bfa;
+}
+#session-list .sec-name {
+    color: #d4d4de;
 }
 #session-list .sec-time {
     color: #5f5f6b;
@@ -131,19 +146,22 @@ TabbedContent > .tab-label.--active {
 }
 #chat {
     height: 1fr;
-    padding: 0 2;
+    padding: 1 3 0 3;
 }
 #chat Markdown {
-    margin: 0 0 1 0;
+    margin: 0 0 2 0;
 }
 CodeBlock {
     margin: 1 0;
 }
 #promptrow {
     height: 3;
+    background: #0d0d13;
+    padding: 0 3;
+    border-top: solid #17171f;
+}
+#promptrow:focus-within {
     background: #0f0f16;
-    padding: 0 1;
-    border-top: solid #1c1c24;
 }
 /* prompt row: inline "working" spinner, no CLI prefix */
 #work-ind {
@@ -162,19 +180,22 @@ CodeBlock {
     color: #a78bfa;
 }
 #work-text {
-    width: 12;
+    width: 13;
     border: none;
     background: transparent;
     color: #a78bfa;
 }
 #message {
     border: none;
-    background: #0a0a0f;
+    background: transparent;
     color: #e4e4e7;
     height: 3;
 }
 #message:focus {
     border: none;
+}
+#message .placeholder {
+    color: #5f5f6b;
 }
 /* ----- Agents pane ----- */
 #agents-pane {
@@ -239,6 +260,10 @@ Button.error {
     background: #dc2626;
     color: #ffffff;
 }
+Footer {
+    background: #0f0f16;
+    color: #8b8b98;
+}
 """
 
 
@@ -247,8 +272,8 @@ class GordTUI(App):
 
     CSS = DARK_CSS
     BINDINGS = [
-        ("ctrl+p", "clear_chat", "Clear chat"),
-        ("escape", "stop_turn", "Stop generation"),
+        ("ctrl+p", "clear_chat", "Очистить чат"),
+        ("escape", "stop_turn", "Остановить"),
     ]
 
     def __init__(self, waku: Waku) -> None:
@@ -268,62 +293,70 @@ class GordTUI(App):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True, id="header")
-        yield Label(
-            f"model {self.waku.settings.model} · {self.waku.settings.provider} · "
-            f"home {self.waku.settings.home.resolve()}",
-            id="statusbar",
-        )
+        yield Label(f"Сессия: {self._session_label()}", id="statusbar")
         with TabbedContent(initial="tab-chat", id="tabs"):
-            with TabPane("Chat", id="tab-chat"):
+            with TabPane("Чат", id="tab-chat"):
                 yield from self._compose_chat()
-            with TabPane("Agents", id="tab-agents"):
+            with TabPane("Агенты", id="tab-agents"):
                 yield from self._compose_agents()
-            with TabPane("Ops", id="tab-ops"):
+            with TabPane("Операции", id="tab-ops"):
                 yield from self._compose_ops()
         yield Footer()
+
+    def _session_label(self) -> str:
+        sid = self.waku.session.session_id
+        return sid if sid else "default"
 
     def _compose_chat(self):
         with Horizontal(id="chat-row"):
             with Vertical(id="session-side"):
-                yield Label("SESSIONS", id="session-title")
-                yield Button("+ New chat", id="sec-new")
+                yield Label("СЕССИИ", id="session-title")
+                yield Button("+ Новый чат", id="sec-new", variant="primary")
                 yield ListView(id="session-list")
             with Vertical(id="chat-col"):
                 with VerticalScroll(id="chat"):
-                    yield Markdown("Welcome. Ask anything — or `/help` for commands.")
+                    yield Markdown("")
                 with Horizontal(id="promptrow"):
                     with Horizontal(id="work-ind"):
                         yield Static("", id="work-spin")
-                        yield Static("working…", id="work-text")
-                    yield Input(placeholder="Ask anything… (enter to send)", id="message")
+                        yield Static("работаю…", id="work-text")
+                    yield Input(placeholder="Спроси что угодно…", id="message")
 
     def _compose_agents(self):
         with Vertical(id="agents-pane"):
-            yield Static("loading agents…", id="agt-status")
+            yield Static("загружаю агентов…", id="agt-status")
             with Horizontal(id="agt-controls"):
-                yield Input(placeholder="agent name (router, hermesops, …)", id="agt-name")
-                yield Button("Start", id="agt-start", variant="success")
-                yield Button("Stop", id="agt-stop", variant="error")
-                yield Button("Refresh", id="agt-refresh")
+                yield Input(placeholder="имя агента (router, hermesops, …)", id="agt-name")
+                yield Button("Запустить", id="agt-start", variant="success")
+                yield Button("Остановить", id="agt-stop", variant="error")
+                yield Button("Обновить", id="agt-refresh")
 
     def _compose_ops(self):
         with Vertical(id="ops-pane"):
             with Horizontal(id="ops-buttons"):
-                yield Button("SELFIMPROVE dry run", id="sop-dry")
-                yield Button("SELFIMPROVE --apply", id="sop-apply", variant="primary")
-                yield Button("SELFIMPROVE --deep", id="sop-deep", variant="primary")
+                yield Button("Пробный прогон", id="sop-dry")
+                yield Button("Применить правки", id="sop-apply", variant="primary")
+                yield Button("Глубокий прогон", id="sop-deep", variant="primary")
             with Horizontal(id="goal-row"):
-                yield Input(placeholder="goal, e.g.: разработать план модуля X", id="goal-input")
-                yield Button("Set goal", id="sop-goal", variant="primary")
+                yield Input(placeholder="цель, напр.: разработать план модуля X", id="goal-input")
+                yield Button("Поставить цель", id="sop-goal", variant="primary")
             with Horizontal(id="ops-buttons-2"):
-                yield Button("Resume checkpoint", id="sop-resume", variant="primary")
-                yield Button("Sessions list", id="sop-sessions")
+                yield Button("Продолжить с чекпойнта", id="sop-resume", variant="primary")
+                yield Button("Список сессий", id="sop-sessions")
             yield Static("", id="ops-out")
 
     def on_mount(self) -> None:
         self.query_one("#message").focus()
         self.set_interval(3.0, self._refresh_agents)
         self._load_session_list()
+        history = self.waku.memory.session_history(self.waku.session.session_id)
+        if history:
+            for user_msg, reply in history[-24:]:
+                self._buffer.append(f"**ты** {user_msg}")
+                self._buffer.append(f"**GORD** {reply}")
+            self.query_one(Markdown).update("\n\n".join(self._buffer))
+        else:
+            self._append("Привет! Я GORD — спроси что угодно, или `/помощь`.")
 
     # ------------------------------------------------------- UI plumbing
 
@@ -344,7 +377,7 @@ class GordTUI(App):
         box.disabled = busy
         ind = self.query_one("#work-ind", Horizontal)
         if busy:
-            box.placeholder = "GORD is thinking… (press ESC to stop)"
+            box.placeholder = "GORD думает… (ESC — остановить)"
             spirit: Spinner = Spinner("dots8Bit")
             self._spinner = spirit
             self.query_one("#work-spin", Static).update(spirit)
@@ -352,7 +385,7 @@ class GordTUI(App):
             if self._spinner_timer is None:
                 self._spinner_timer = self.set_interval(1 / 10, self._tick_spinner)
         else:
-            box.placeholder = "Ask anything… (enter to send)"
+            box.placeholder = "Спроси что угодно…"
             self._stop.clear()
             ind.remove_class("visible")
             if self._spinner_timer is not None:
@@ -360,8 +393,7 @@ class GordTUI(App):
                 self._spinner_timer = None
             self._spinner = None
             self.query_one("#statusbar").update(
-                Text(f"model {self.waku.settings.model} · {self.waku.settings.provider} · "
-                     f"home {self.waku.settings.home.resolve()}")
+                Text(f"Сессия: {self._session_label()}")
             )
 
     def _tick_spinner(self) -> None:
@@ -384,7 +416,7 @@ class GordTUI(App):
         args = ", ".join(f"{k}={str(v)[:40]}" for k, v in (ev.get("args") or {}).items())
         output = str(ev.get("output") or "")
         preview = output[:500].replace("\n", " ")[:500]
-        return f"> **tool · {ev.get('tool')}**  \n`({args})`  \n```\n{preview}\n```"
+        return f"> **инструмент · {ev.get('tool')}**  \n`({args})`  \n```\n{preview}\n```"
 
     # ------------------------------------------------ session list (left)
 
@@ -407,9 +439,9 @@ class GordTUI(App):
         current = self.waku.session.session_id
         items = []
         for sid, last, count in self._session_rows():
-            when = last[5:16] if last else "?"
+            when = self._fmt_when(last) if last else "недавно"
             items.append(ListItem(
-                Label(f"{sid[:24]}") if sid == current else Label(f"{sid[:24]}\n{when} · {count} msgs")
+                Label(f"{sid}\n{when} · {count} сообщ.")
             ))
             if sid == current:
                 items[-1].classes = "current"
@@ -422,6 +454,20 @@ class GordTUI(App):
         except Exception:  # BLE001
             pass
         self._sessions_loaded = True
+
+    @staticmethod
+    def _fmt_when(ts: str) -> str:
+        """state.db timestamps look like '2026-08-13 14:32:05'."""
+        try:
+            dt = datetime.strptime(ts[:19], "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return "?"
+        today = datetime.now().date()
+        if dt.date() == today:
+            return dt.strftime("сегодня %H:%M")
+        if (today - dt.date()).days == 1:
+            return dt.strftime("вчера %H:%M")
+        return dt.strftime("%d.%m %H:%M")
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         if not self._sessions_loaded or event.item is None:
@@ -442,18 +488,19 @@ class GordTUI(App):
             with self._lock:
                 self.waku.session.switch(sid)
         except Exception as exc:  # BLE001
-            self._append(f"> *error switching session · {exc}*")
+            self._append(f"> *ошибка переключения сессии · {exc}*")
             return
         self._buffer = []
         md = self.query_one(Markdown)
         try:
             for user_msg, reply in self.waku.memory.session_history(sid)[-24:]:
-                self._buffer.append(f"**you** {user_msg}")
-                self._buffer.append(f"**gord** {reply}")
+                self._buffer.append(f"**ты** {user_msg}")
+                self._buffer.append(f"**GORD** {reply}")
         except Exception:  # BLE001
             pass
-        md.update("\n\n".join(self._buffer) or "Welcome.")
-        self._append(f"> *now in session `{sid}`*")
+        md.update("\n\n".join(self._buffer))
+        self._append(f"> *сессия `{sid}`*")
+        self.query_one("#statusbar").update(Text(f"Сессия: {self._session_label()}"))
         self._load_session_list()
 
     # --------------------------------------------------------- chat events
@@ -464,36 +511,36 @@ class GordTUI(App):
         if not user or self._turn_running:
             return
 
-        if user in ("/quit", "/exit"):
+        if user in ("/quit", "/exit", "/выход"):
             self.exit()
             return
-        if user == "/help":
+        if user in ("/help", "/помощь"):
             self._append(COMMANDS)
             return
-        if user == "/new":
+        if user in ("/new", "/новый"):
             self._new_session()
             return
-        if user == "/memory":
+        if user in ("/memory", "/память"):
             from waku.gateway.cli import _memory_snapshot
 
             self._append(f"```\n{_memory_snapshot(self.waku.conn)}\n```")
             return
-        if user == "/checkpoint":
-            self._append("> `checkpoint` is a tool the agent can use in long tasks; "
-                         "state lives in `.waku/longrun.json`")
+        if user in ("/checkpoint", "/чекпойнт"):
+            self._append("> `checkpoint` — инструмент агента для долгих задач; "
+                         "состояние живёт в `.waku/longrun.json`")
             return
-        if user == "/resume":
+        if user in ("/resume", "/продолжи"):
             from waku.ops import longrun
 
             state = longrun.load(self.waku.settings.home)
             if not state:
-                self._append("> no checkpoint found — set a goal with the Ops tab "
-                             "(or `waku goal \"...\"`)")
+                self._append("> чекпойнт не найден — поставь цель во вкладке "
+                             "Операции (или `waku goal \"...\"`)")
                 return
             user = ("Продолжи прерванную долгосрочную задачу из чекпойнта:\n"
                     + longrun.render(state)
                     + "\n\nОбнови план через checkpoint, затем продолжай работать.")
-        if user == "/agents":
+        if user in ("/agents", "/агенты"):
             self._append(self._render_agents())
             return
         parts = user.split(maxsplit=1)
@@ -501,7 +548,7 @@ class GordTUI(App):
             self._agent_control(parts[0][1:], parts[1])
             return
 
-        self._append(f"**you** {user}")
+        self._append(f"**ты** {user}")
         self._busy(True)
         self._stream_thread = threading.Thread(
             target=self._run_turn, args=(user,), daemon=True
@@ -517,23 +564,23 @@ class GordTUI(App):
             if kind == "text":
                 reply_parts.append(ev.get("delta", ""))
                 self.call_from_thread(
-                    self._replace_last, "**gord** " + "".join(reply_parts)
+                    self._replace_last, "**GORD** " + "".join(reply_parts)
                 )
             elif kind == "tool":
                 self.call_from_thread(self._append, self._render_tool(ev))
             elif kind == "gate":
                 self.call_from_thread(
                     self._append,
-                    f"> *gate · {ev.get('decision')} — {ev.get('reason', '')}*",
+                    f"> *память · {ev.get('decision')} — {ev.get('reason', '')}*",
                 )
             elif kind == "consolidation":
                 self.call_from_thread(
                     self._append,
-                    f"> *memory · consolidated {ev.get('new_facts')} fact(s)*",
+                    f"> *память · консолидировано фактов: {ev.get('new_facts')}*",
                 )
             elif kind == "stream_fallback":
                 self.call_from_thread(
-                    self._append, f"> *stream fallback · {ev.get('error', '')}*"
+                    self._append, f"> *фолбэк стрима · {ev.get('error', '')}*"
                 )
 
         try:
@@ -542,13 +589,13 @@ class GordTUI(App):
         except StopTurn:
             self.call_from_thread(
                 self._append,
-                f"> *stopped — generation cancelled, partial reply not saved*",
+                f"> *остановлено — генерация отменена, частичный ответ не сохранён*",
             )
         except Exception as exc:  # BLE001: surface as text, don't kill the TUI
-            self.call_from_thread(self._append, f"> *error · {exc}*")
+            self.call_from_thread(self._append, f"> *ошибка · {exc}*")
         else:
             if not reply_parts:
-                self.call_from_thread(self._append, f"**gord** {result.reply}")
+                self.call_from_thread(self._append, f"**GORD** {result.reply}")
         finally:
             time.sleep(0.05)  # let the last frame paint
             self.call_from_thread(self._busy, False)
@@ -561,7 +608,8 @@ class GordTUI(App):
             self.waku.session.start_new(sid)
         self._buffer = []
         self.query_one(Markdown).update("")
-        self._append(f"> *new session `{sid}`*")
+        self._append(f"> *новая сессия `{sid}`*")
+        self.query_one("#statusbar").update(Text(f"Сессия: {self._session_label()}"))
         self._load_session_list()
 
     def action_clear_chat(self) -> None:
@@ -576,7 +624,7 @@ class GordTUI(App):
         settings = self.waku.settings
         data = aggregators._load(settings)
         if not data:
-            return "> no agents registered — add them to `.waku/aggregators.json`"
+            return "> нет зарегистрированных агентов — добавь в `.waku/aggregators.json`"
         lines = []
         for name, entry in data.items():
             status = aggregators._probe_lite(settings, name, entry)
@@ -589,7 +637,8 @@ class GordTUI(App):
             lines.append(f"**{name}** · `{mark} {status}`{pid} — {entry.get('name', '')}")
             if entry.get("type") != "http":
                 lines.append(f"  `{entry.get('command', '')}`")
-        return "**Agents on this machine** (auto-refreshes every 3s)\n" + "\n".join(lines) + "\n\n`/start <name>` · `/stop <name>` or the buttons below"
+        return ("**Агенты на этом ПК** (обновляется каждые 3с)\n" + "\n".join(lines)
+                + "\n\n`/start <имя>` · `/stop <имя>` — или кнопки ниже")
 
     def _refresh_agents(self) -> None:
         el = self.query_one("#agt-status", Static)
@@ -710,7 +759,7 @@ def main() -> None:
     settings.ensure_home()
     conn = connect(settings.home, check_same_thread=False)
     waku = Waku(settings=settings, conn=conn)
-    waku.session.session_id = datetime.now().strftime("tui-%Y%m%d")
+    waku.session.session_id = "default"
     GordTUI(waku).run()
 
 
