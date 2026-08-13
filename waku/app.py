@@ -6,6 +6,8 @@ session → loop. If you want to understand the repo in one place, start here.
 
 from __future__ import annotations
 
+import threading
+
 from waku.config import Settings, load_settings
 from waku.db import connect
 from waku.loop.agent import LoopResult, Observer, run_loop
@@ -16,9 +18,14 @@ from waku.tools import build_registry
 
 
 class Waku:
-    def __init__(self, settings: Settings | None = None, client=None, conn=None):
+    def __init__(self, settings: Settings | None = None, client=None, conn=None,
+                 memory=None, tools=None, session=None):
         # `client` and `conn` are injectable: evals swap in a scripted model,
         # the dashboard injects a cross-thread connection. Same seam either way.
+        # `memory`/`tools`/`session` are injectable too: the GUI fans one shared
+        # brain out into per-session views for parallel chats — each view gets
+        # its OWN Session (one conversation each) on top of the shared parts,
+        # instead of a second full brain with duplicate MCP bridges etc.
         self.settings = settings or load_settings()
         self.settings.ensure_home()
         self.conn = conn or connect(self.settings.home)
@@ -27,10 +34,10 @@ class Waku:
         # Memory first: the memory-management tools need it.
         from waku.memory import Memory
 
-        self.memory = Memory(self.conn, self.settings, self.client)
-        self.tools = build_registry(self.conn, self.settings, self.memory)
+        self.memory = memory or Memory(self.conn, self.settings, self.client)
+        self.tools = tools or build_registry(self.conn, self.settings, self.memory)
         self.mcp_bridge = getattr(self.tools, "mcp_bridge", None)
-        self.session = Session(self.settings, memory=self.memory)
+        self.session = session or Session(self.settings, memory=self.memory)
         self.tracer = Tracer(self.settings)
 
     def close(self) -> None:
@@ -40,11 +47,16 @@ class Waku:
             self.mcp_bridge.close()
 
     def respond(self, user_message: str, observer: Observer | None = None,
-                source: str = "cli", stream: bool = False) -> LoopResult:
+                source: str = "cli", stream: bool = False,
+                db_lock: threading.Lock | None = None) -> LoopResult:
         """One full turn: assemble working memory → run the loop → persist.
         `source` tags which gateway the message arrived through (cli / voice /
         telegram / dashboard), so the unified chat can show its origin.
         `stream=True` streams the reply text token by token to the observer.
+        `db_lock` serializes the PERSIST section (chat log + consolidation +
+        MEMORY.md export) across parallel turns, so concurrent chats feed one
+        shared sqlite file without corrupting each other. The LLM call itself
+        runs outside the lock — that's the whole point of parallel chats.
         Everything that happens is both shown (observer) and recorded (tracer)."""
         # capture the gate decision as it flows by, so we can persist it with
         # the turn (the reopened-thread telemetry the dashboard shows live)
@@ -106,11 +118,18 @@ class Waku:
                 "model": self.settings.model,
                 "provider": self.settings.provider,
             }
-            self.session.add_exchange(user_message, result.reply, tool_calls=result.tool_calls,
-                                      source=source, meta=meta)
-            if self.memory is not None:
-                self.memory.maybe_consolidate(notify=notify)
-                self.memory.export_markdown()   # keep MEMORY.md in sync
+            def _persist() -> None:
+                self.session.add_exchange(user_message, result.reply, tool_calls=result.tool_calls,
+                                          source=source, meta=meta)
+                if self.memory is not None:
+                    self.memory.maybe_consolidate(notify=notify)
+                    self.memory.export_markdown()   # keep MEMORY.md in sync
+
+            if db_lock is None:
+                _persist()
+            else:
+                with db_lock:
+                    _persist()
 
         self.tracer.end_turn(result.reply, result.iterations)
         return result

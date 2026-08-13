@@ -6,7 +6,7 @@
 const $ = (sel) => document.querySelector(sel);
 
 const state = {
-  busy: false,
+  busySessions: {},  // sid -> bool: a turn is running in that chat
   session: "",
   sessions: [],
   agents: [],
@@ -14,6 +14,22 @@ const state = {
   started: false,    // a conversation has been opened -> hide Home
   usage: null,
 };
+
+/* Every chat keeps its own rendered buffer. SSE events are tagged with a sid;
+   an event for a chat you're not looking at still lands in ITS buffer, so
+   switching there shows everything that happened meanwhile. */
+const chatBuf = {};  // sid -> {items:[{kind,html|t|who|when}], stream:{full}|null}
+
+function activeSid() { return state.session; }
+
+function bufFor(sid) {
+  if (!chatBuf[sid]) chatBuf[sid] = { items: [], stream: null };
+  return chatBuf[sid];
+}
+
+function isActive(sid) { return sid === state.session; }
+
+function busyFor(sid) { return !!state.busySessions[sid]; }
 
 /* ------------------------------------------------------------ tabs */
 
@@ -152,6 +168,53 @@ $("#btn-collapse-tools").addEventListener("click", () => {
   document.querySelectorAll(".toolbox.open").forEach((t) => t.classList.remove("open"));
 });
 
+/* ------------------------------------------- per-chat buffering */
+
+function renderItem(item) {
+  if (item.kind === "msg") return addMsg(item.who, item.html, item.when);
+  if (item.kind === "event") return addEvent(item.html);
+  if (item.kind === "toolbox") return addToolBox(item.t);
+  if (item.kind === "stream") {
+    curMsg = addMsg("gord", mdToHtml(item.html));
+    return curMsg;
+  }
+  return null;
+}
+
+function addItemTo(sid, item) {
+  bufFor(sid).items.push(item);
+  if (isActive(sid)) renderItem(item);
+}
+
+function streamTo(sid, full) {
+  const b = bufFor(sid);
+  const last = b.items[b.items.length - 1];
+  if (last && last.kind === "stream") last.html = full;
+  else b.items.push({ kind: "stream", html: full });
+  if (isActive(sid)) {
+    finishTyping();
+    if (!curMsg) startBubble();
+    curMsg.querySelector(".msg-body").innerHTML = mdToHtml(full);
+    scrollBottom();
+  }
+}
+
+function streamDone(sid) {
+  const b = bufFor(sid);
+  if (b.items.length && b.items[b.items.length - 1].kind === "stream")
+    b.items[b.items.length - 1].kind = "msg";
+  b.stream = null;
+}
+
+function renderBuf(sid) {
+  msgs.innerHTML = "";
+  curMsg = null;
+  typingEl = null;
+  bufFor(sid).items.forEach(renderItem);
+  setBusyUI(sid);
+  scrollBottom();
+}
+
 let curMsg = null;
 let typingEl = null;
 
@@ -206,6 +269,7 @@ function renderSessions() {
     wrap.querySelector(".s-del").addEventListener("click", async () => {
       if (!confirm(`Удалить чат «${s.id}» (${s.count} сообщений)? Это действие необратимо.`)) return;
       await post("/api/session", { action: "delete", sid: s.id });
+      delete chatBuf[s.id];
       if (s.id === state.session) {
         msgs.innerHTML = "";
         curMsg = typingEl = null;
@@ -237,15 +301,22 @@ function renderHomeSessions() {
 async function openSession(sid) {
   closeHome();
   if (sid !== state.session) await post("/api/session", { action: "switch", sid });
+  state.session = sid;
+  const b = bufFor(sid);
+  if (b.items.length) { renderBuf(sid); return; }
   msgs.innerHTML = "";
   curMsg = typingEl = null;
   try {
     const r = await fetch("/api/history?sid=" + encodeURIComponent(sid));
     const data = await r.json();
     (data.rows || []).forEach((row) => {
-      addMsg(row.role === "user" ? "user" : "gord", mdToHtml(row.content), fmtWhen(row.when));
+      const when = fmtWhen(row.when);
+      b.items.push({ kind: "msg", who: row.role === "user" ? "user" : "gord",
+                     html: mdToHtml(row.content), when });
+      addMsg(row.role === "user" ? "user" : "gord", mdToHtml(row.content), when);
     });
   } catch (_) {}
+  setBusyUI(sid);
 }
 
 function fmtWhen(ts) {
@@ -284,6 +355,7 @@ $("#btn-clear-chat").addEventListener("click", async () => {
   if (!state.started && !msgs.children.length) return;
   if (!confirm("Очистить этот чат (история останется в state.db)?")) return;
   await post("/api/session", { action: "clear" });
+  chatBuf[state.session] = { items: [], stream: null };
   msgs.innerHTML = "";
   curMsg = typingEl = null;
   addEvent("— чат очищен");
@@ -686,13 +758,14 @@ $("#btn-send").addEventListener("click", send);
 
 async function send() {
   const text = input.value.trim();
-  if (!text || state.busy) return;
+  const sid = state.session;
+  if (!text || busyFor(sid)) return;
   closeHome();
   input.value = "";
   autoGrow();
-  addMsg("user", mdToHtml(text));
+  addItemTo(sid, { kind: "msg", who: "user", html: mdToHtml(text) });
   showTyping();
-  const r = await post("/api/chat", { text });
+  const r = await post("/api/chat", { text, sid });
   if (r && r.command) {
     finishTyping();
     addEvent(`— ${esc(r.command)}`);
@@ -702,13 +775,19 @@ async function send() {
   }
 }
 
-$("#btn-stop").addEventListener("click", () => post("/api/stop"));
+$("#btn-stop").addEventListener("click", () => post("/api/stop", { sid: state.session }));
 
-function setBusy(busy) {
-  state.busy = busy;
+function setBusyUI(sid) {
+  const busy = busyFor(sid);
   $("#btn-send").classList.toggle("hidden", busy);
   $("#btn-stop").classList.toggle("hidden", !busy);
   $("#chat-head").classList.toggle("busy", busy);
+  if (busy) showTyping(); else finishTyping();
+}
+
+function setBusy(sid, busy) {
+  state.busySessions[sid] = busy;
+  if (isActive(sid)) setBusyUI(sid);
 }
 
 async function post(url, body) {
@@ -737,38 +816,44 @@ function connectSSE() {
 }
 
 function handle(ev) {
+  const sid = ev.sid || state.session;
   switch (ev.kind) {
     case "busy":
-      setBusy(ev.busy);
+      setBusy(sid, ev.busy);
       break;
     case "text":
-      finishTyping();
-      if (!curMsg) startBubble();
-      streamDelta(ev.full);
+      streamTo(sid, ev.full);
       break;
     case "tool":
-      addToolBox(ev);
+      addItemTo(sid, { kind: "toolbox", t: ev });
       break;
     case "gate":
-      addEvent(`— память · ${esc(ev.decision)}${ev.reason ? " — " + esc(String(ev.reason).slice(0, 120)) : ""}`);
+      addItemTo(sid, { kind: "event", html: `— память · ${esc(ev.decision)}${ev.reason ? " — " + esc(String(ev.reason).slice(0, 120)) : ""}` });
       break;
     case "consolidation":
-      addEvent(`— память · консолидировано фактов: ${ev.new_facts}`);
+      addItemTo(sid, { kind: "event", html: `— память · консолидировано фактов: ${ev.new_facts}` });
       break;
     case "stream_fallback":
-      addEvent(`— фолбэк стрима · ${esc(ev.error)}`);
+      addItemTo(sid, { kind: "event", html: `— фолбэк стрима · ${esc(ev.error)}` });
       break;
     case "done":
-      finishBubble();
+      streamDone(sid);
+      if (isActive(sid)) finishBubble();
       loadUsage();
       break;
     case "stopped":
-      finishBubble();
-      addEvent("— остановлено, частичный ответ не сохранён");
+      streamDone(sid);
+      if (isActive(sid)) {
+        finishBubble();
+        addEvent("— остановлено, частичный ответ не сохранён");
+      }
       break;
     case "error":
-      finishBubble();
-      addEvent(`— ошибка · ${esc(ev.error)}`);
+      streamDone(sid);
+      if (isActive(sid)) {
+        finishBubble();
+        addEvent(`— ошибка · ${esc(ev.error)}`);
+      }
       break;
     case "sessions":
       state.sessions = ev.sessions || [];
@@ -826,9 +911,9 @@ async function loadState() {
     const s = await r.json();
     state.session = s.session;
     state.sessions = s.sessions || [];
+    state.busySessions = s.busy_sessions || {};
     renderSessions();
-    setBusy(s.busy);
-    if (s.busy) showTyping();
+    if (s.session) setBusyUI(s.session);
     $("#session-label").textContent = "сессия: " + s.session;
     if (s.model) {
       $("#model-chip").textContent = "⚙ " + s.model;

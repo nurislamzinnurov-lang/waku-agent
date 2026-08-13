@@ -107,7 +107,12 @@ class Tracer:
         the dashboard. Tokens are the ground truth; dollar cost is derived from
         them (pricing can change), so we store tokens + provider/model."""
         usage = event.get("usage", {})
-        record = {"ts": _now(), "provider": self.settings.provider,
+        # LOCAL time on purpose: the dashboard sums "today" by matching the
+        # naive date prefix. UTC here + a local-wall-clock "today" made the
+        # daily totals silently show 0 during late-night/early-morning hours
+        # in every timezone east of UTC.
+        record = {"ts": datetime.now().isoformat(timespec="milliseconds"),
+                  "provider": self.settings.provider,
                   "model": self.settings.model or "", "kind": "loop",
                   "in": usage.get("in", 0), "out": usage.get("out", 0)}
         with (self.settings.home / "usage.jsonl").open("a", encoding="utf-8") as f:

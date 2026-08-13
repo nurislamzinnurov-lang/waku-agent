@@ -47,9 +47,11 @@ from urllib.parse import urlparse, parse_qs
 _waku = None
 _settings = None
 _httpd = None
-_lock = threading.Lock()
-_STOP = threading.Event()      # set to abort the running turn
-_busy = False
+_lock = threading.Lock()            # short critical sections (busy maps, views)
+_db_lock = threading.Lock()         # serialize chat-log + consolidation writes
+_STOPS: dict[str, threading.Event] = {}   # per-session abort events
+_BUSY: dict[str, bool] = {}         # per-session "a turn is running"
+_VIEWS: dict[str, "Waku"] = {}      # per-session brain views (own Session, shared parts)
 _procs: list[subprocess.Popen] = []
 
 # SSE: one rolling buffer + one condition; every live connection keeps its
@@ -126,9 +128,48 @@ def _render_tool(ev: dict) -> dict:
             "preview": preview, "full": output[:2000]}
 
 
-def _run_turn(user: str) -> None:
-    """Worker thread: same lifecycle as the TUI turn, events -> SSE."""
+# ---------------------------------------------------------------- turns
+
+def _stop_event(sid: str) -> threading.Event:
+    with _lock:
+        return _STOPS.setdefault(sid, threading.Event())
+
+
+def _view_for(sid: str):
+    """Per-session brain view: the shared client/conn/memory/tools plus a
+    Session bound to ONE conversation. Created lazily, cached forever (a view
+    only holds memory + sqlite handles, no sockets) -> parallel chats are free
+    once the first turn of each session is running."""
+    with _lock:
+        view = _VIEWS.get(sid)
+        if view is None:
+            from waku.app import Waku
+            from waku.runtime.session import Session
+            base = _waku
+            s = Session(_settings, memory=base.memory, session_id=sid)
+            s.switch(sid)  # reload that conversation's tail into working memory
+            view = Waku(settings=_settings, client=base.client, conn=base.conn,
+                        memory=base.memory, tools=base.tools, session=s)
+            _VIEWS[sid] = view
+        return view
+
+
+def _drop_view(sid: str) -> None:
+    """Session deleted: abort any live turn there and forget its view."""
+    with _lock:
+        ev = _STOPS.pop(sid, None)
+        _BUSY.pop(sid, None)
+        _VIEWS.pop(sid, None)
+    if ev is not None:
+        ev.set()
+
+
+def _run_turn(sid: str, user: str) -> None:
+    """Worker thread: one turn in ONE session. Every event is tagged with the
+    session so the window routes it to the right chat; multiple sessions run
+    their own threads and their own abort events -> N parallel chats."""
     reply_parts: list[str] = []
+    ev_stop = _stop_event(sid)
 
     class StopTurn(BaseException):
         """BaseException on purpose: agent.py's `except Exception` stream
@@ -137,38 +178,38 @@ def _run_turn(user: str) -> None:
         'Стоп' looks dead."""
 
     def observer(kind: str, ev: dict) -> None:
-        if _STOP.is_set():
+        if ev_stop.is_set():
             raise StopTurn()
         if kind == "text":
             reply_parts.append(ev.get("delta", ""))
-            push("text", delta=ev.get("delta", ""), full="".join(reply_parts))
+            push("text", sid=sid, delta=ev.get("delta", ""), full="".join(reply_parts))
         elif kind == "tool":
-            push("tool", **_render_tool(ev))
+            push("tool", sid=sid, **_render_tool(ev))
         elif kind == "gate":
-            push("gate", decision=ev.get("decision", ""),
+            push("gate", sid=sid, decision=ev.get("decision", ""),
                  reason=ev.get("reason", ""))
         elif kind == "consolidation":
-            push("consolidation", new_facts=ev.get("new_facts", 0))
+            push("consolidation", sid=sid, new_facts=ev.get("new_facts", 0))
         elif kind == "stream_fallback":
-            push("stream_fallback", error=ev.get("error", ""))
+            push("stream_fallback", sid=sid, error=ev.get("error", ""))
 
     try:
-        with _lock:
-            result = _waku.respond(user, observer=observer, source="gui",
-                                   stream=True)
+        view = _view_for(sid)
+        result = view.respond(user, observer=observer, source="gui",
+                              stream=True, db_lock=_db_lock)
     except StopTurn:
-        push("stopped")
+        push("stopped", sid=sid)
     except Exception as exc:  # BLE001: surface as text, keep the window alive
-        push("error", error=str(exc))
+        push("error", sid=sid, error=str(exc))
     else:
         if not reply_parts:
-            push("text", delta=result.reply, full=result.reply)
-        push("done")
+            push("text", sid=sid, delta=result.reply, full=result.reply)
+        push("done", sid=sid)
     finally:
-        global _busy
-        _busy = False
-        _STOP.clear()
-        push("busy", busy=False)
+        ev_stop.clear()
+        with _lock:
+            _BUSY[sid] = False
+        push("busy", sid=sid, busy=False)
         push("sessions", sessions=_sessions_payload())
 
 
@@ -783,8 +824,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/stream":
             self._sse()
         elif path == "/api/state":
+            with _lock:
+                busy = _BUSY.get(_waku.session.session_id, False)
             self._json({
-                "busy": _busy, "session": _waku.session.session_id,
+                "busy": busy,
+                "busy_sessions": dict(_BUSY),
+                "session": _waku.session.session_id,
                 "sessions": _sessions_payload(), "agents": _agents_payload(),
                 "model": _settings.model, "provider": _settings.provider,
                 "small_model": _settings.small_model,
@@ -839,23 +884,27 @@ class Handler(BaseHTTPRequestHandler):
             if handled is not None:
                 self._json({"ok": True, "command": handled})
                 return
-            global _busy
-            if _busy:
-                self._json({"ok": False, "error": "GORD ещё отвечает — дождись или нажми Стоп"})
-                return
-            _busy = True
-            _STOP.clear()
-            push("busy", busy=True)
-            threading.Thread(target=_run_turn, args=(text,), daemon=True).start()
+            sid = (body.get("sid") or _waku.session.session_id).strip() or "default"
+            with _lock:
+                if _BUSY.get(sid):
+                    self._json({"ok": False,
+                                "error": "в этом чате GORD ещё отвечает — дождись или нажми Стоп"})
+                    return
+                _BUSY[sid] = True
+            push("busy", sid=sid, busy=True)
+            threading.Thread(target=_run_turn, args=(sid, text), daemon=True).start()
             self._json({"ok": True})
         elif path == "/api/stop":
-            if _busy:
-                _STOP.set()
-                # reset the UI immediately — the turn's finally block also
-                # pushes it, but after the SDK unwinds the stream (which can
-                # take seconds), and the Stop button must not look frozen
-                _busy = False
-                push("busy", busy=False)
+            sid = (body.get("sid") or _waku.session.session_id).strip() or "default"
+            with _lock:
+                ev = _STOPS.get(sid)
+            if ev is not None:
+                # NO instant busy reset here: the worker's finally block owns
+                # `busy=False`, so the Stop button stays active until the turn
+                # thread is REALLY done (SDK unwind included). Clearing it
+                # early lets a new turn race the dying one — the old "Stop
+                # doesn't work" mess.
+                ev.set()
             self._json({"ok": True})
         elif path == "/api/session":
             action = body.get("action")
@@ -881,6 +930,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:  # BLE001
                     self._json({"ok": False, "error": str(exc)})
                     return
+                _drop_view(sid)
                 if sid == _waku.session.session_id:
                     with _lock:
                         _waku.session.start_new("default")
