@@ -46,6 +46,82 @@ from waku.ops.settings_api import apply_settings, pin_action, settings_info
 from waku.ops.tracing import TraceEncodingError, iter_trace_lines
 
 PORT = 7777
+
+
+def _agent_log_tail(entry: dict, name: str, lines: int = 8) -> str:
+    """Last few lines of the agent's most recent log, if it writes any.
+    HermesOps writes work/parallel_run.log + work/agent_out_*.txt; the router
+    keeps a plain log in .waku/router.log. Anything printable is a bonus."""
+    candidates: list[Path] = []
+    workdir = Path(entry.get("workdir", ""))
+
+    def newest(p: Path) -> None:
+        if p.is_file():
+            candidates.append(p)
+
+    if entry.get("type") == "process":
+        newest(workdir / "work" / "parallel_run.log")
+        for p in sorted((workdir / "work").glob("agent_out_*.txt"))[-4:]:
+            candidates.append(p)
+    settings = load_settings()
+    newest(settings.home / "router.log")
+    newest(settings.home / f"aggregator_{name}.log")
+    if not candidates:
+        return ""
+    latest = max(candidates, key=lambda p: p.stat().st_mtime)
+    body = latest.read_text(encoding="utf-8", errors="replace").splitlines()
+    return "\n".join(body[-lines:])
+
+
+def agents_status() -> dict:
+    """Live snapshot of every registered agent system (router, HermesOps, ...)."""
+    from waku.ops import aggregators
+
+    settings = load_settings()
+    out = []
+    for name, entry in aggregators._load(settings).items():
+        pid, alive = None, False
+        pid_file = aggregators._pid_file(settings, name)
+        if pid_file.exists():
+            try:
+                pid = int(pid_file.read_text().strip() or "0")
+                alive = bool(pid) and aggregators._pid_alive(pid)
+            except ValueError:
+                pid = None
+        status = aggregators._probe_lite(settings, name, entry)
+        out.append({
+            "name": name,
+            "label": entry.get("name", name),
+            "type": entry.get("type", ""),
+            "url": entry.get("url", ""),
+            "command": entry.get("command", ""),
+            "status": status,
+            "up": status.startswith("UP"),
+            "pid": pid,
+            "alive": alive,
+            "log": _agent_log_tail(entry, name),
+        })
+    return {"agents": out, "checked_at": datetime.now(UTC).isoformat()}
+
+
+def agents_control(name: str, action: str) -> dict:
+    """start/stop one registered agent; redirect the CLI print into a message."""
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    from waku.ops import aggregators
+
+    settings = load_settings()
+    data = aggregators._load(settings)
+    if name not in data:
+        return {"ok": False, "message": f"{name}: нет в реестре агентов"}
+    buf = StringIO()
+    with redirect_stdout(buf):
+        if action == "start":
+            aggregators._start(settings, name, data[name])
+        else:
+            aggregators._stop(settings, name)
+    return {"ok": True, "message": buf.getvalue().strip() or f"{name}: {action} done"}
 # The frontend lives in its own files (static/index.html + style.css + app.js),
 # served as-is by this stdlib server — no build step, no framework. Edit those
 # to change the UI; edit this file to change the server/API.
@@ -750,6 +826,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/compare/history":
             runs = compare_history.load_runs(load_settings().home)
             self._send(json.dumps(history_response(runs)).encode(), "application/json")
+        elif self.path == "/api/agents":
+            self._send(json.dumps(agents_status(), default=str).encode(), "application/json")
         elif self.path.startswith("/api/models"):
             from urllib.parse import parse_qs, urlparse
 
@@ -836,6 +914,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         routes = {"/api/chat": None, "/api/memory": memory_action, "/api/settings": apply_settings,
                   "/api/query": run_query, "/api/session": session_action, "/api/pin": pin_action,
+                  "/api/agents/start": lambda p: agents_control(str(p.get("name") or ""), "start"),
+                  "/api/agents/stop": lambda p: agents_control(str(p.get("name") or ""), "stop"),
                   "/api/compare/clear": compare_clear,
                   "/api/compare/regrade": compare_regrade, "/api/compare/delete_run": compare_delete_run}
         if self.path not in routes:

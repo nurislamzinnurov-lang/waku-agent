@@ -487,3 +487,49 @@ const VIEWS = {
     return h;
   },
 };
+
+// --- Agents: who is running on this machine, and how. One card per entry in
+// .waku/aggregators.json (router, HermesOps, ...): live probe result, pid,
+// last log lines, and a start/stop button. Refreshed on the 5s poll.
+VIEWS.agents = function(d){
+  return `<div class="meta" style="margin-bottom:14px">Every AI system on this machine —
+      the GORD-router (port 8787), HermesOps, everything registered in
+      <code>.waku/aggregators.json</code>. Probe result is live; start/stop launches or
+      kills the process.</div><div id="agents-board"><div class="card empty">loading…</div></div>`;
+};
+
+async function renderAgents(){
+  const el = document.getElementById("agents-board");
+  if (!el) return;
+  let data;
+  try { data = await (await fetch("/api/agents")).json(); }
+  catch(e){ el.innerHTML = `<div class="card empty">agents API unreachable — is the dashboard server still up?</div>`; return; }
+  const rows = (data.agents || []).map(a => {
+    const up = !!a.up;
+    const pill = `<span class="pill ${up?"pass":"fail"}">${up?"UP":"DOWN"}</span>`;
+    const meta = a.alive ? `pid ${a.pid} · alive` : (a.pid ? "pid file only — not running" : "not managed (no pid)");
+    const cmd = a.type === "http" ? a.url : a.command;
+    return `<div class="toolcard">
+      <div class="tn" style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+        <span>${pill} <b>${esc(a.label)}</b></span>
+        <span class="meta" style="white-space:nowrap">${meta}</span></div>
+      <div class="td" style="margin-top:6px"><code>${esc(cmd||"")}</code></div>
+      ${a.log ? `<pre class="logtail">${esc(a.log)}</pre>` : ""}
+      <div style="margin:8px 0 2px">
+        ${up
+          ? `<button class="save" onclick="agentCtrl('stop','${esc(a.name)}')">Stop ${esc(a.name)}</button>`
+          : `<button class="save" onclick="agentCtrl('start','${esc(a.name)}')">Start ${esc(a.name)}</button>`}
+        <span class="meta" style="margin-left:10px">probe: ${esc(a.status)}</span></div></div>`;
+  }).join("");
+  el.innerHTML = rows || `<div class="card empty">no agents registered yet</div>`;
+}
+
+async function agentCtrl(action, name){
+  const msg = action === "start" ? "Starting" : "Stopping";
+  const el = document.getElementById("agents-board");
+  if (el) el.innerHTML = `<div class="card empty">${msg} ${esc(name)}…</div>`;
+  try {
+    await postJSON(`/api/agents/${action}`, {name});
+  } catch(e){ /* keep the board readable */ }
+  renderAgents();
+}

@@ -27,6 +27,7 @@ COMMANDS = """
 `/memory` — snapshot of state.db (facts, episodes, pending consolidation)
 `/resume` — continue the interrupted long-run task from its checkpoint
 `/checkpoint` — where long-run state lives
+`/agents` — who is running (router · HermesOps · ...), with start/stop
 `/help` — this screen
 `/quit` — exit (memory stays in state.db)
 
@@ -141,6 +142,48 @@ class GordTUI(App):
 
     # ------------------------------------------------------------ events
 
+    def _agents_board(self) -> None:
+        """/agents — who is running on this machine (router, HermesOps, ...)."""
+        from waku.ops import aggregators
+
+        settings = self.waku.settings
+        data = aggregators._load(settings)
+        if not data:
+            self._append("> no agents registered — add them to `.waku/aggregators.json`")
+            return
+        lines = []
+        for name, entry in data.items():
+            status = aggregators._probe_lite(settings, name, entry)
+            pid = ""
+            pid_file = aggregators._pid_file(settings, name)
+            if pid_file.exists():
+                pid = f" (pid {pid_file.read_text().strip()})"
+            icon = "UP" if status == "UP" else ("DOWN" if status.startswith("DOWN") else "—")
+            lines.append(f"- **{name}** · {icon} · {entry.get('name', '')}{pid}")
+            if entry.get("type") != "http":
+                lines.append(f"  `{entry.get('command', '')}`")
+        self._append("**Agents on this machine**\n" + "\n".join(lines)
+                     + "\n\n`/start <name>` · `/stop <name>` to manage")
+
+    def _agent_control(self, action: str, name: str) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from waku.ops import aggregators
+
+        settings = self.waku.settings
+        data = aggregators._load(settings)
+        if name not in data:
+            self._append(f"> `{name}` — нет в реестре агентов (смотри `/agents`)")
+            return
+        buf = StringIO()
+        with redirect_stdout(buf):
+            if action == "start":
+                aggregators._start(settings, name, data[name])
+            else:
+                aggregators._stop(settings, name)
+        self._append(f"> **{action} {name}** · {buf.getvalue().strip()}")
+
     def on_input_submitted(self, event: Input.Submitted) -> None:
         user = event.value.strip()
         event.input.value = ""
@@ -172,6 +215,13 @@ class GordTUI(App):
             user = ("Продолжи прерванную долгосрочную задачу из чекпойнта:\n"
                     + longrun.render(state)
                     + "\n\nОбнови план через checkpoint, затем продолжай работать.")
+        if user == "/agents":
+            self._agents_board()
+            return
+        parts = user.split(maxsplit=1)
+        if parts[0] in ("/start", "/stop") and len(parts) == 2:
+            self._agent_control(parts[0][1:], parts[1])
+            return
 
         self._append(f"**you ›** {user}")
         self._busy(True)

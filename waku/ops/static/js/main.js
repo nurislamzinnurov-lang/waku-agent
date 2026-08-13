@@ -5,7 +5,8 @@
 let activeView = null, activeSub = null;
 const TITLES = {chat:"Chat & watch", ops:"LLM Ops",
                 compare:"Arena — race models through the real loop",
-                database:"Database — everything Waku stores (state.db)"};
+                database:"Database — everything Waku stores (state.db)",
+                agents:"Agents — the machines on this machine"};
 function render(){
   if (!D) return;
   const [v, subRaw] = (location.hash||"#overview").slice(1).split("/");
@@ -30,6 +31,7 @@ function render(){
     document.getElementById("view").innerHTML = VIEWS[view](D, sub);
     if (keepScroll) main.scrollTop = y;
   }
+  if (view === "agents") renderAgents();   // async board: lives on /api/agents, not /api/data
   activeView = view; activeSub = sub;
   document.getElementById("model").textContent = `${D.provider} · ${D.model}`;
   document.getElementById("n-gw").textContent = (D.chat_log||[]).length;

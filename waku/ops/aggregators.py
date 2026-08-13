@@ -117,6 +117,20 @@ def _stop(settings, name: str) -> None:
     pid_file.unlink(missing_ok=True)
 
 
+def _probe_lite(settings, name: str, entry: dict) -> str:
+    """Fast status for live UIs (dashboard Agents tab, TUI): http agents are
+    probed over the wire; process agents are judged from the manager pid file
+    so a probe can NEVER side-effect (launch_parallel.py starts real agents).
+    Returns like _probe: 'UP' / 'DOWN(...)' / 'not started'."""
+    if entry["type"] == "http":
+        return _probe(entry)
+    pid_file = _pid_file(settings, name)
+    if not pid_file.exists():
+        return "not started"
+    pid = int(pid_file.read_text().strip() or "0")
+    return "UP" if pid and _pid_alive(pid) else "DOWN(dead pid)"
+
+
 def _pid_alive(pid: int) -> bool:
     if os.name == "nt":
         # os.kill(pid, 0) on Windows maps to TerminateProcess(pid, 0) — a CHECK
