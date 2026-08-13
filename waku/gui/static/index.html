@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GORD</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="app">
+
+  <aside id="sidebar">
+    <div id="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-name">GORD</span>
+      <span class="brand-sub">0.1 · автономный агент</span>
+    </div>
+    <button id="btn-new" class="btn btn-primary btn-block">
+      + Новый чат
+    </button>
+    <div id="session-list"></div>
+    <div id="sidebar-foot">локально · Windows</div>
+  </aside>
+
+  <main id="main">
+    <nav id="tabs">
+      <button class="tab active" data-tab="chat">Чат</button>
+      <button class="tab" data-tab="agents">Агенты</button>
+      <button class="tab" data-tab="ops">Операции</button>
+    </nav>
+
+    <section id="pane-chat" class="pane active">
+      <div id="msgs"></div>
+      <div id="composer">
+        <textarea id="input" rows="1" spellcheck="false"
+          placeholder="Спроси GORD… (Enter — отправить, Shift+Enter — новая строка)"></textarea>
+        <button id="btn-send" class="btn btn-accent">Отправить</button>
+        <button id="btn-stop" class="btn btn-danger hidden">Стоп</button>
+      </div>
+    </section>
+
+    <section id="pane-agents" class="pane">
+      <div class="pane-head">
+        <h2>Агенты на этом ПК</h2>
+        <p class="pane-sub">Фоновые процессы GORD: статус, запуск и остановка. Реестр — в <code>.waku/aggregators.json</code>.</p>
+      </div>
+      <div id="agent-cards"></div>
+    </section>
+
+    <section id="pane-ops" class="pane">
+      <div class="pane-head">
+        <h2>Операции</h2>
+        <p class="pane-sub">Долгие задания — SELFIMPROVE, цели и отчёты. Вывод идёт сюда, пока окно остаётся живым.</p>
+      </div>
+      <div id="op-cards">
+        <div class="op-card">
+          <h3>SELFIMPROVE · сухой прогон</h3>
+          <p>Найди слабые места в коде и воспоминаниях GORD и предложи правки — ничего не меняя.</p>
+          <button class="btn" data-op="dry">Запустить</button>
+        </div>
+        <div class="op-card">
+          <h3>SELFIMPROVE · применить</h3>
+          <p>Те же находки + применение правок к коду и .waku.</p>
+          <button class="btn" data-op="apply">Запустить</button>
+        </div>
+        <div class="op-card">
+          <h3>SELFIMPROVE · глубокий</h3>
+          <p>Полный цикл самосовершенствования — больше шагов, дольше выполняется.</p>
+          <button class="btn" data-op="deep">Запустить</button>
+        </div>
+        <div class="op-card">
+          <h3>Долгая цель</h3>
+          <p>GORD будет работать над целью в фоне, пока она не выполнена.</p>
+          <input id="goal-input" type="text" placeholder="Цель, например: подготовь отчёт за прошлый квартал">
+          <button class="btn" data-op="goal">Запустить</button>
+        </div>
+        <div class="op-card">
+          <h3>Возобновить долгую цель</h3>
+          <p>Продолжить незавершённую цель с того места, где остановился.</p>
+          <button class="btn" data-op="resume">Запустить</button>
+        </div>
+        <div class="op-card">
+          <h3>Список сессий</h3>
+          <p>Все сессии с 1 августа — что и когда обсуждали.</p>
+          <button class="btn" data-op="sessions">Запустить</button>
+        </div>
+      </div>
+      <div id="op-out">
+        <div class="op-out-title">Вывод</div>
+        <pre id="op-lines">$ запусти операцию, чтобы увидеть вывод…</pre>
+      </div>
+    </section>
+  </main>
+
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

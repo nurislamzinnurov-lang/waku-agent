@@ -312,6 +312,9 @@ class GordTUI(App):
         self._spinner_timer: object | None = None
         self._procs: list[subprocess.Popen] = []
         self._sessions_loaded = False
+        self._agents_data: dict = {}
+        self._agents_status: dict[str, str] = {}
+        self._agents_probing = False
 
     # ------------------------------------------------------------- compose
 
@@ -417,6 +420,7 @@ class GordTUI(App):
         box = self.query_one("#message")
         box.disabled = busy
         ind = self.query_one("#work-ind", Horizontal)
+        self._turn_running = busy
         if busy:
             box.placeholder = "GORD думает… (ESC — остановить)"
             spirit: Spinner = Spinner("dots8Bit")
@@ -664,17 +668,16 @@ class GordTUI(App):
     def _render_agents(self) -> str:
         from waku.ops import aggregators
 
-        settings = self.waku.settings
-        data = aggregators._load(settings)
+        data = self._agents_data
         if not data:
             return "> нет зарегистрированных агентов — добавь в `.waku/aggregators.json`"
         lines = []
         for name, entry in data.items():
-            status = aggregators._probe_lite(settings, name, entry)
+            status = self._agents_status.get(name, "…")
             mark = {"UP": "+", "DOWN": "-", "not started": "·"}.get(status,
                    status if status.startswith("DOWN") else "?")
             pid = ""
-            pid_file = aggregators._pid_file(settings, name)
+            pid_file = aggregators._pid_file(self.waku.settings, name)
             if pid_file.exists():
                 pid = f" (pid {pid_file.read_text().strip()})"
             lines.append(f"**{name}** · `{mark} {status}`{pid} — {entry.get('name', '')}")
@@ -684,13 +687,47 @@ class GordTUI(App):
                 + "\n\n`/start <имя>` · `/stop <имя>` — или кнопки ниже")
 
     def _refresh_agents(self) -> None:
-        el = self.query_one("#agt-status", Static)
-        if el is None:
+        """Stale-while-revalidate: the UI thread only reads the status cache,
+        network probes run in a worker thread so a dead agent can NEVER freeze
+        the cockpit (httpx timeout would block every 3-second tick)."""
+        if self._agents_probing:
             return
-        body = self._render_agents().replace("\n\n", "\n")
         try:
-            el.update(body)
-        except Exception:
+            from waku.ops import aggregators
+            data = aggregators._load(self.waku.settings)
+        except Exception:  # BLE001 — registry read must never crash the TUI
+            return
+        self._agents_data = data
+        self._paint_agents()
+        if not data:
+            return
+        self._agents_probing = True
+        threading.Thread(target=self._probe_agents, daemon=True).start()
+
+    def _probe_agents(self) -> None:
+        try:
+            from waku.ops import aggregators
+            statuses = {}
+            for name, entry in self._agents_data.items():
+                statuses[name] = aggregators._probe_lite(self.waku.settings, name, entry)
+            self._agents_status = statuses
+        except Exception:  # BLE001
+            pass
+        finally:
+            self._agents_probing = False
+            try:
+                self.call_from_thread(self._paint_agents)
+            except Exception:  # BLE001 — TUI may already be shutting down
+                pass
+
+    def _paint_agents(self) -> None:
+        try:
+            el = self.query_one("#agt-status", Static)
+        except Exception:  # BLE001
+            return
+        try:
+            el.update(self._render_agents().replace("\n\n", "\n"))
+        except Exception:  # BLE001
             pass
 
     def _agent_control(self, action: str, name: str) -> None:

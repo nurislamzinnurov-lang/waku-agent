@@ -26,6 +26,10 @@ def main() -> None:
         from waku.gateway.tui import main as tui_main
 
         tui_main()
+    elif args[0] == "gui":
+        from waku.gui.app import main as gui_main
+
+        gui_main()
     elif args[0] == "dashboard":
         from waku.ops.dashboard import main as dash_main
 
