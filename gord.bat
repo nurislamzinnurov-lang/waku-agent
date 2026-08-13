@@ -10,6 +10,7 @@ cls
 echo.
 echo  ============================================
 echo    GORD - агент, который улучшает себя
+echo    (github.com/nurislamzinnurov-lang/GORD)
 echo  ============================================
 echo.
 echo   [1] Чат с агентом (CLI, DashScope x5 ключей)

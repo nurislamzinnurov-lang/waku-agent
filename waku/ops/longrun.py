@@ -5,6 +5,11 @@ State lives in .waku/longrun.json (gitignored home dir): the goal, the
 step plan, what is done, free-form notes, and when it was last saved.
 The agent drives it with the `checkpoint` tool; `waku resume` reloads
 the state into a fresh turn so work continues exactly where it stopped.
+
+Usage:
+  waku goal "<описание цели>"   start a long-run task + work on it
+  waku resume                   continue the interrupted task
+  waku longrun show|clear       inspect / reset the checkpoint
 """
 
 from __future__ import annotations
