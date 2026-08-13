@@ -19,6 +19,7 @@ import threading
 import time
 from datetime import datetime
 
+from rich.spinner import Spinner
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -32,6 +33,13 @@ from waku.db import connect
 
 TITLE = "GORD"
 
+
+class StopTurn(BaseException):
+    """Raised from the turn observer when the user hits ESC. Derives from
+    BaseException on purpose: the loop's generic `except Exception` (stream
+    fallback path) must NOT swallow it, or stopping would silently degrade
+    into a full non-streaming call and the stop would be ignored."""
+
 COMMANDS = """
 **Slash commands**
 `/memory` — snapshot of state.db (facts, episodes, pending consolidation)
@@ -42,7 +50,7 @@ COMMANDS = """
 `/help` — this screen
 `/quit` — exit (memory stays in state.db)
 
-**Hotkeys** — `ctrl+p` clear the chat screen, `tab` switch tabs, `ctrl+c` quit
+**Hotkeys** — `esc` stop generation, `ctrl+p` clear the chat screen, `tab` switch tabs, `ctrl+c` quit
 """
 
 # opencode skin: near-black graphite, indigo-violet accent, zinc text.
@@ -137,8 +145,26 @@ CodeBlock {
     padding: 0 1;
     border-top: solid #1c1c24;
 }
-#promptrow .prompt-label {
-    padding: 1 1 0 0;
+/* prompt row: inline "working" spinner, no CLI prefix */
+#work-ind {
+    display: none;
+    height: 3;
+    padding: 1 1 0 1;
+    color: #a78bfa;
+}
+#work-ind.visible {
+    display: block;
+}
+#work-spin {
+    width: 3;
+    border: none;
+    background: transparent;
+    color: #a78bfa;
+}
+#work-text {
+    width: 12;
+    border: none;
+    background: transparent;
     color: #a78bfa;
 }
 #message {
@@ -220,7 +246,10 @@ class GordTUI(App):
     """Everything in one window: chat, agents, ops — a gateway, not a rewrite."""
 
     CSS = DARK_CSS
-    BINDINGS = [("ctrl+p", "clear_chat", "Clear chat")]
+    BINDINGS = [
+        ("ctrl+p", "clear_chat", "Clear chat"),
+        ("escape", "stop_turn", "Stop generation"),
+    ]
 
     def __init__(self, waku: Waku) -> None:
         super().__init__()
@@ -228,7 +257,10 @@ class GordTUI(App):
         self._lock = threading.Lock()      # one turn at a time, cross-thread conn
         self._buffer: list[str] = []       # markdown history, rendered as one doc
         self._turn_running = False
+        self._stop = threading.Event()     # ESC pressed -> stop current turn
         self._stream_thread: threading.Thread | None = None
+        self._spinner: Spinner | None = None
+        self._spinner_timer: object | None = None
         self._procs: list[subprocess.Popen] = []
         self._sessions_loaded = False
 
@@ -260,8 +292,10 @@ class GordTUI(App):
                 with VerticalScroll(id="chat"):
                     yield Markdown("Welcome. Ask anything — or `/help` for commands.")
                 with Horizontal(id="promptrow"):
-                    yield Label("gord ›", classes="prompt-label")
-                    yield Input(placeholder="Type a message, /help for commands", id="message")
+                    with Horizontal(id="work-ind"):
+                        yield Static("", id="work-spin")
+                        yield Static("working…", id="work-text")
+                    yield Input(placeholder="Ask anything… (enter to send)", id="message")
 
     def _compose_agents(self):
         with Vertical(id="agents-pane"):
@@ -308,12 +342,43 @@ class GordTUI(App):
     def _busy(self, busy: bool) -> None:
         box = self.query_one("#message")
         box.disabled = busy
-        box.placeholder = "GORD is thinking…" if busy else "Type a message, /help for commands"
-        self.query_one("#statusbar").update(
-            Text.assemble(("● working", "bold violet")) if busy
-            else Text(f"model {self.waku.settings.model} · {self.waku.settings.provider} · "
-                      f"home {self.waku.settings.home.resolve()}")
-        )
+        ind = self.query_one("#work-ind", Horizontal)
+        if busy:
+            box.placeholder = "GORD is thinking… (press ESC to stop)"
+            spirit: Spinner = Spinner("dots8Bit")
+            self._spinner = spirit
+            self.query_one("#work-spin", Static).update(spirit)
+            ind.add_class("visible")
+            if self._spinner_timer is None:
+                self._spinner_timer = self.set_interval(1 / 10, self._tick_spinner)
+        else:
+            box.placeholder = "Ask anything… (enter to send)"
+            self._stop.clear()
+            ind.remove_class("visible")
+            if self._spinner_timer is not None:
+                self._spinner_timer.stop()
+                self._spinner_timer = None
+            self._spinner = None
+            self.query_one("#statusbar").update(
+                Text(f"model {self.waku.settings.model} · {self.waku.settings.provider} · "
+                     f"home {self.waku.settings.home.resolve()}")
+            )
+
+    def _tick_spinner(self) -> None:
+        """Repaint the work indicator so the Rich spinner animates."""
+        if not self._turn_running or self._spinner is None:
+            return
+        try:
+            ind = self.query_one("#work-spin", Static)
+            ind.update(self._spinner)
+        except Exception:  # BLE001 — a repaint hiccup must never crash the TUI
+            pass
+
+    def action_stop_turn(self) -> None:
+        """ESC: ask the worker thread to stop generating; the reply is left
+        as-is (partial text is NOT committed to history)."""
+        if self._turn_running:
+            self._stop.set()
 
     def _render_tool(self, ev: dict) -> str:
         args = ", ".join(f"{k}={str(v)[:40]}" for k, v in (ev.get("args") or {}).items())
@@ -383,8 +448,8 @@ class GordTUI(App):
         md = self.query_one(Markdown)
         try:
             for user_msg, reply in self.waku.memory.session_history(sid)[-24:]:
-                self._buffer.append(f"**you ›** {user_msg}")
-                self._buffer.append(f"**gord ›** {reply}")
+                self._buffer.append(f"**you** {user_msg}")
+                self._buffer.append(f"**gord** {reply}")
         except Exception:  # BLE001
             pass
         md.update("\n\n".join(self._buffer) or "Welcome.")
@@ -436,7 +501,7 @@ class GordTUI(App):
             self._agent_control(parts[0][1:], parts[1])
             return
 
-        self._append(f"**you ›** {user}")
+        self._append(f"**you** {user}")
         self._busy(True)
         self._stream_thread = threading.Thread(
             target=self._run_turn, args=(user,), daemon=True
@@ -447,10 +512,12 @@ class GordTUI(App):
         reply_parts: list[str] = []
 
         def observer(kind: str, ev: dict) -> None:
+            if self._stop.is_set():          # ESC pressed mid-turn
+                raise StopTurn()
             if kind == "text":
                 reply_parts.append(ev.get("delta", ""))
                 self.call_from_thread(
-                    self._replace_last, "**gord ›** " + "".join(reply_parts)
+                    self._replace_last, "**gord** " + "".join(reply_parts)
                 )
             elif kind == "tool":
                 self.call_from_thread(self._append, self._render_tool(ev))
@@ -472,11 +539,16 @@ class GordTUI(App):
         try:
             with self._lock:
                 result = self.waku.respond(user, observer=observer, source="tui", stream=True)
+        except StopTurn:
+            self.call_from_thread(
+                self._append,
+                f"> *stopped — generation cancelled, partial reply not saved*",
+            )
         except Exception as exc:  # BLE001: surface as text, don't kill the TUI
             self.call_from_thread(self._append, f"> *error · {exc}*")
         else:
             if not reply_parts:
-                self.call_from_thread(self._append, f"**gord ›** {result.reply}")
+                self.call_from_thread(self._append, f"**gord** {result.reply}")
         finally:
             time.sleep(0.05)  # let the last frame paint
             self.call_from_thread(self._busy, False)
