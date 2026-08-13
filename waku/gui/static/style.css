@@ -91,7 +91,6 @@ body {
   cursor: pointer;
   background: transparent;
   color: var(--text);
-  text-align: left;
   font: inherit;
 }
 
@@ -101,6 +100,30 @@ body {
   background: var(--element);
   border-color: var(--accent);
 }
+
+.s-row { display: flex; align-items: center; gap: 6px; }
+
+.s-cols { flex: 1; min-width: 0; }
+
+.s-del {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.session:hover .s-del { opacity: 1; }
+
+.s-del:hover { background: rgba(255, 95, 86, 0.15); color: var(--error); }
+
+.s-del:focus-visible { opacity: 1; outline: 2px solid var(--secondary); }
 
 .session .s-name {
   font-size: 13px;
@@ -180,9 +203,341 @@ body {
   flex-direction: column;
   gap: 6px;
   scroll-behavior: smooth;
+  position: relative;
 }
 
-.msg { max-width: 760px; width: 100%; }
+.watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(120px, 30vw, 340px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(250, 178, 131, 0.03);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------ chat head / chips */
+
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 100px;
+  background: var(--element);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: default;
+}
+
+.chip.primary { background: rgba(250, 178, 131, 0.12); border-color: rgba(250, 178, 131, 0.45); }
+
+.muted-chip { color: var(--muted); font-weight: 500; }
+
+.chip-btn {
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.chip-btn:hover { color: var(--error); background: var(--element); }
+
+.chip-btn:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+
+.spacer { flex: 1; }
+
+.msg { position: relative; z-index: 1; max-width: 760px; width: 100%; }
+
+/* ------------------------------------------------ home screen */
+
+#home {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px;
+  z-index: 2;
+}
+
+#home.hidden { display: none; }
+
+.home-title {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+#home-dot { color: var(--accent); font-size: 30px; vertical-align: 5px; text-shadow: 0 0 18px var(--accent); }
+
+.home-sub { color: var(--muted); font-size: 13.5px; }
+
+.home-model-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.home-actions { display: flex; gap: 10px; }
+
+#home-sessions { width: min(640px, 90%); margin-top: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+#home-session-list { display: flex; flex-direction: column; gap: 4px; }
+
+.home-session {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  width: 100%;
+}
+
+.home-session:hover { border-color: var(--border-active); background: var(--element); }
+
+.home-session .h-name { flex: 1; font-size: 13px; font-weight: 550; }
+.home-session .h-time { font-size: 11.5px; color: var(--muted); }
+
+/* focuses the chat-home layout without breaking the pane stack */
+#pane-chat { position: relative; }
+
+/* ------------------------------------------------ selects */
+
+.select {
+  background: var(--element);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  outline: none;
+  max-width: 320px;
+}
+
+.select:focus { border-color: var(--border-active); }
+.select option { background: var(--panel); color: var(--text); }
+
+.select-mini {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 100px;
+}
+
+/* ------------------------------------------------ search */
+
+.search-row {
+  display: flex;
+  gap: 10px;
+  padding: 10px 24px 16px;
+  align-items: center;
+}
+
+.search-row input {
+  flex: 1;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 10px 12px;
+  outline: none;
+}
+
+.search-row input:focus { border-color: var(--border-active); }
+
+.results { padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+
+.result {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.12s;
+}
+
+.result:hover { border-color: var(--border-active); }
+
+.result .r-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 4px; }
+.result .r-src { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; }
+.result .r-sid { font-size: 12.5px; font-weight: 600; }
+.result .r-when { font-size: 11.5px; color: var(--muted); margin-left: auto; }
+.result .r-snip { font-size: 12.5px; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+
+.empty-hint { color: var(--muted); font-size: 13px; padding: 20px 24px; }
+
+/* ------------------------------------------------ memory */
+
+.pane { overflow-y: auto; }
+
+.memory-layout { display: flex; gap: 16px; padding: 10px 24px 24px; align-items: flex-start; }
+
+.memory-nav {
+  width: 170px;
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mem-file {
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.mem-file:hover { background: var(--element); }
+.mem-file.active { background: var(--element); border-color: var(--accent); }
+
+.memory-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+
+.pre {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 420px;
+  overflow-y: auto;
+  color: var(--text);
+}
+
+.memory-append { display: flex; gap: 8px; align-items: center; }
+
+.memory-append textarea {
+  flex: 1;
+  background: var(--element);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 8px 10px;
+  resize: vertical;
+  outline: none;
+}
+
+.memory-append textarea:focus { border-color: var(--border-active); }
+
+/* ------------------------------------------------ terminal */
+
+#term-out { padding: 4px 24px 24px; }
+
+#term-lines {
+  max-height: none;
+  min-height: 280px;
+  background: #0d0d0d;
+  border-color: var(--border);
+}
+
+#term-lines .cmd { color: var(--accent); }
+
+/* ------------------------------------------------ skills */
+
+#skill-list { padding: 8px 24px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+
+.skill-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  transition: border-color 0.12s;
+}
+
+.skill-card:hover { border-color: var(--accent); }
+.skill-card .s-title { font-weight: 650; font-size: 13px; }
+.skill-card .s-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.skill-card .s-size { font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+
+#skill-detail .pre { max-height: 60vh; }
+
+.skill-detail-head h2 { font-size: 15px; }
+
+/* ------------------------------------------------ settings */
+
+.settings-block {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin: 0 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-row { display: flex; align-items: center; gap: 12px; }
+
+.settings-row label { width: 190px; min-width: 190px; font-size: 13px; color: var(--muted); }
+
+.settings-row .select { flex: 1; max-width: none; }
+
+.path { font-family: var(--mono); font-size: 12px; color: var(--secondary); }
+
+/* ------------------------------------------------ composer foot */
+
+#composer-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px 14px;
+}
+
+.autoscroll {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.autoscroll input { accent-color: var(--accent); }
+
+/* ------------------------------------------------ scrollbars */
 
 .msg-head {
   display: flex;

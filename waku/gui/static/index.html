@@ -13,29 +13,93 @@
     <div id="brand">
       <span class="brand-dot"></span>
       <span class="brand-name">GORD</span>
-      <span class="brand-sub">0.1 · автономный агент</span>
+      <span class="brand-sub">0.2 · автономный агент</span>
     </div>
-    <button id="btn-new" class="btn btn-primary btn-block">
-      + Новый чат
-    </button>
+    <button id="btn-new" class="btn btn-primary btn-block">+ Новый чат</button>
     <div id="session-list"></div>
-    <div id="sidebar-foot">локально · Windows</div>
+    <div id="sidebar-foot" title="путь к .waku">локально · Windows</div>
   </aside>
 
   <main id="main">
     <nav id="tabs">
       <button class="tab active" data-tab="chat">Чат</button>
+      <button class="tab" data-tab="search">Поиск</button>
+      <button class="tab" data-tab="memory">Память</button>
       <button class="tab" data-tab="agents">Агенты</button>
       <button class="tab" data-tab="ops">Операции</button>
+      <button class="tab" data-tab="term">Терминал</button>
+      <button class="tab" data-tab="skills">Скиллы</button>
+      <button class="tab" data-tab="settings">Настройки</button>
     </nav>
 
     <section id="pane-chat" class="pane active">
-      <div id="msgs"></div>
+      <div class="chat-head" id="chat-head">
+        <span id="model-chip" class="chip" title="сменить модель">…</span>
+        <span id="session-label" class="chip muted-chip">сессия: …</span>
+        <button id="btn-clear-chat" class="chip-btn" title="очистить чат (не удаляет сессию)">Очистить чат</button>
+      </div>
+      <div id="msgs">
+        <div class="watermark" aria-hidden="true">GORD</div>
+      </div>
+      <div id="home">
+        <h1 class="home-title"><span id="home-dot">●</span> GORD</h1>
+        <p class="home-sub">локальный автономный агент — чат, память, код, цели</p>
+        <div class="home-model-row">
+          <select id="home-provider" class="select"></select>
+          <select id="home-model" class="select"></select>
+          <button id="btn-home-apply" class="btn btn-accent">Применить модель</button>
+          <span id="model-status" class="chip muted-chip"></span>
+        </div>
+        <div class="home-actions">
+          <button id="btn-home-new" class="btn btn-primary">Новая сессия</button>
+          <button id="btn-home-continue" class="btn">Продолжить последнюю</button>
+        </div>
+        <div id="home-sessions">
+          <div class="pane-sub">Последние сессии — клик, чтобы открыть</div>
+          <div id="home-session-list"></div>
+        </div>
+      </div>
       <div id="composer">
         <textarea id="input" rows="1" spellcheck="false"
           placeholder="Спроси GORD… (Enter — отправить, Shift+Enter — новая строка)"></textarea>
         <button id="btn-send" class="btn btn-accent">Отправить</button>
         <button id="btn-stop" class="btn btn-danger hidden">Стоп</button>
+      </div>
+      <div id="composer-foot">
+        <select id="quick-model" class="select select-mini" title="модель для этого чата"></select>
+        <span id="usage-chip" class="chip muted-chip"></span>
+        <span class="spacer"></span>
+        <label class="autoscroll"><input type="checkbox" id="autoscroll" checked> автопрокрутка</label>
+      </div>
+    </section>
+
+    <section id="pane-search" class="pane">
+      <div class="pane-head">
+        <h2>Поиск по истории</h2>
+        <p class="pane-sub">Ищет по твоим чатам GORD (state.db) и по архиву opencode (opencode.db).</p>
+      </div>
+      <div class="search-row">
+        <input id="search-input" type="text" placeholder="что ищем? например: ключи, VPN, Amvera…">
+        <button id="btn-search" class="btn">Найти</button>
+      </div>
+      <div id="search-results" class="results"></div>
+    </section>
+
+    <section id="pane-memory" class="pane">
+      <div class="pane-head">
+        <h2>Память GORD</h2>
+        <p class="pane-sub">Файлы личности и проекта в <code>.waku/</code> — читай и дополняй прямо отсюда.</p>
+      </div>
+      <div class="memory-layout">
+        <div id="memory-files" class="memory-nav"></div>
+        <div class="memory-body">
+          <pre id="memory-content" class="pre">выбери файл слева…</pre>
+          <div class="memory-append">
+            <textarea id="memory-note" rows="2" placeholder="Дописать в этот файл (с датой)…"></textarea>
+            <button id="btn-memory-save" class="btn btn-accent">Дописать</button>
+            <span id="memory-status" class="chip muted-chip"></span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -88,6 +152,67 @@
       <div id="op-out">
         <div class="op-out-title">Вывод</div>
         <pre id="op-lines">$ запусти операцию, чтобы увидеть вывод…</pre>
+      </div>
+    </section>
+
+    <section id="pane-term" class="pane">
+      <div class="pane-head">
+        <h2>Терминал</h2>
+        <p class="pane-sub">Любая команда в корне проекта. Выполняется локально — будь аккуратен.</p>
+      </div>
+      <div class="search-row">
+        <input id="term-input" type="text" placeholder="$ команда, например: uv run waku brief"
+          spellcheck="false">
+        <button id="btn-term-run" class="btn btn-accent">Выполнить</button>
+        <button id="btn-term-stop" class="btn btn-danger">Стоп</button>
+      </div>
+      <div id="term-out">
+        <pre id="term-lines" class="pre">$ команда появится здесь…</pre>
+      </div>
+    </section>
+
+    <section id="pane-skills" class="pane">
+      <div class="pane-head">
+        <h2>Скиллы GORD</h2>
+        <p class="pane-sub">Процедурная память — <code>skills/&lt;имя&gt;/SKILL.md</code>. Загружаются, когда тема подходит.</p>
+      </div>
+      <div id="skill-list"></div>
+      <div id="skill-detail" class="hidden">
+        <div class="pane-head skill-detail-head">
+          <button id="btn-skill-back" class="btn">← назад</button>
+          <h2 id="skill-name">…</h2>
+        </div>
+        <pre id="skill-content" class="pre"></pre>
+      </div>
+    </section>
+
+    <section id="pane-settings" class="pane">
+      <div class="pane-head">
+        <h2>Настройки</h2>
+        <p class="pane-sub">Модель и провайдер меняются на лету и сохраняются в .env — перезапуск не нужен.</p>
+      </div>
+      <div class="settings-block">
+        <div class="settings-row">
+          <label>Провайдер</label>
+          <select id="set-provider" class="select"></select>
+        </div>
+        <div class="settings-row">
+          <label>Основная модель</label>
+          <select id="set-model" class="select"></select>
+        </div>
+        <div class="settings-row">
+          <label>Быстрая модель (память)</label>
+          <select id="set-small" class="select"></select>
+        </div>
+        <div class="settings-row">
+          <button id="btn-set-apply" class="btn btn-accent">Применить модель</button>
+          <span id="set-status" class="chip muted-chip"></span>
+        </div>
+      </div>
+      <div class="settings-block">
+        <div class="settings-row"><label>Путь .env</label><code id="env-path" class="path"></code></div>
+        <div class="settings-row"><label>Папка .waku</label><code id="home-path" class="path"></code></div>
+        <div class="settings-row"><label>Использовано токенов</label><code id="usage-line" class="path"></code></div>
       </div>
     </section>
   </main>

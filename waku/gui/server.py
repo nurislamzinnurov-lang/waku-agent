@@ -7,16 +7,27 @@ whole GUI is pywebview itself (the window shell); everything in here is
 http.server — same constraint as waku/gateway/whatsapp.py.
 
 API surface (all JSON except / and /static/*):
-  GET  /api/state                -> {busy, session, sessions, ops_run}
+  GET  /api/state                -> {busy, session, sessions, agents, model…}
   GET  /api/stream               -> SSE: turn_start/text/tool/gate/consolidation/
                                      stream_fallback/done/stopped/error/busy/
-                                     sessions/agent/op_line/op_done
+                                     sessions/agent/op_line/op_done/model_changed/
+                                     term_line/term_done
   POST /api/chat   {text}        -> start a turn (200 means "accepted")
   POST /api/stop                 -> abort the running turn
-  POST /api/session {action, sid?} -> new | switch | clear
+  POST /api/session {action, sid?} -> new | switch | clear | delete
   GET  /api/agents               -> registry + statuses (probed in worker)
   POST /api/agent  {action, name} -> start | stop a registered agent
   POST /api/op     {op, goal?}   -> run dry/apply/deep/goal/resume/sessions
+  GET  /api/model                -> provider/model/small + pinned + full catalog
+  POST /api/model  {provider, model, small?} -> apply live + persist to .env
+  GET  /api/history?sid=         -> last turns of a chat_log session
+  GET  /api/search?q=            -> chat_log matches + opencode archive matches
+  GET  /api/memory               -> SOUL.md/PROJECTS.md/MEMORY.md/SELFIMPROVE/BACKLOG
+  POST /api/memory {file, text}  -> append a dated note to that file
+  GET  /api/skills, /api/skills/<name> -> skill list + SKILL.md body
+  GET  /api/usage                -> token totals from usage.jsonl
+  POST /api/term {cmd}           -> run a shell command, stream term_line
+  POST /api/term/stop            -> terminate the running shell command
 """
 
 from __future__ import annotations
@@ -51,7 +62,12 @@ _agents_data: dict = {}
 _agents_status: dict = {}
 _agents_probing = False
 
+# shell command runner (Terminal tab)
+_term_proc: subprocess.Popen | None = None
+_term_lock = threading.Lock()
+
 _HTML_DIR = Path(__file__).parent / "static"
+_ENV_PATH = Path(".env").resolve()
 
 
 def push(kind: str, **data) -> None:
@@ -255,6 +271,268 @@ def _stream_proc(proc: subprocess.Popen) -> None:
         push("op_done", code=proc.returncode)
 
 
+# ---------------------------------------------------------------- model
+
+def _apply_model(provider: str, model: str, small: str = "") -> str:
+    """Switch provider/model LIVE: rebuild the LLM client (the loop reads
+    settings.model every turn) and persist the choice to .env so a restart
+    keeps it. Returns a human-readable result."""
+    from waku.loop.models import get_client
+
+    s = _settings
+    s.provider = provider
+    if model:
+        s.model = model
+    if small:
+        s.small_model = small
+    try:
+        new_client = get_client(s)
+    except Exception as exc:  # BLE001: a bad key must not kill the window
+        return f"не применилось: {exc}"
+    _waku.client = new_client
+    if getattr(_waku, "memory", None) is not None:
+        _waku.memory.client = new_client
+    try:
+        from dotenv import set_key
+        set_key(str(_ENV_PATH), "WAKU_PROVIDER", provider)
+        set_key(str(_ENV_PATH), "WAKU_MODEL", s.model)
+        if small:
+            set_key(str(_ENV_PATH), "WAKU_SMALL_MODEL", small)
+    except Exception:  # BLE001: persistence is best-effort, live switch already done
+        pass
+    push("model_changed", provider=provider, model=s.model,
+         small_model=s.small_model)
+    return f"применено: {provider} / {s.model}"
+
+
+def _catalog_models(provider: str) -> list[str]:
+    """Model ids for a provider: the router's offline catalog first, then the
+    user's pinned shortlist. No network here — the picker stays instant."""
+    try:
+        cat = json.loads((Path(__file__).parent.parent / "ops" / "router" / "models.json")
+                         .read_text(encoding="utf-8"))
+        ids = list(cat.get(provider, []))
+        if ids:
+            return ids
+    except Exception:  # BLE001
+        pass
+    from waku.ops import catalog
+    return [spec.partition(":")[2] for spec in catalog.pinned_specs()
+            if spec.startswith(provider + ":")]
+
+
+def _model_payload() -> dict:
+    from waku.ops import catalog
+    specs = catalog.pinned_specs() or catalog.default_pinned_specs()
+    providers = sorted({s.partition(":")[0] for s in specs})
+    return {
+        "provider": _settings.provider,
+        "model": _settings.model,
+        "small_model": _settings.small_model,
+        "env_path": str(_ENV_PATH),
+        "home": str(_settings.home.resolve()),
+        "pinned": specs,
+        "providers": providers,
+        "catalog": {p: _catalog_models(p) for p in providers},
+    }
+
+
+# --------------------------------------------------------------- history
+
+def _history_rows(sid: str, limit: int = 48) -> list[dict]:
+    try:
+        rows = _waku.conn.execute(
+            "SELECT role, content, created_at FROM chat_log "
+            "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (sid, limit)).fetchall()
+    except Exception:  # BLE001
+        return []
+    out = []
+    for r in reversed(rows):
+        out.append({"role": r["role"], "content": r["content"][:8000],
+                    "when": r["created_at"] or ""})
+    return out
+
+
+# --------------------------------------------------------------- search
+
+def _search_gord(q: str, limit: int = 15) -> list[dict]:
+    try:
+        rows = _waku.conn.execute(
+            "SELECT session_id, content, created_at FROM chat_log "
+            "WHERE content LIKE ? ORDER BY created_at DESC LIMIT ?",
+            (f"%{q}%", limit)).fetchall()
+    except Exception:  # BLE001
+        return []
+    return [{"source": "gord", "sid": r["session_id"], "when": r["created_at"] or "",
+             "snippet": str(r["content"] or "")[:400]} for r in rows]
+
+
+def _search_archive(q: str, limit: int = 10) -> list[dict]:
+    """Full-text-ish search over the imported opencode archive (opencode.db)."""
+    try:
+        from waku.ops import sessions
+        conn = sessions._open_archive(_settings)
+        rows = conn.execute(
+            "SELECT DISTINCT m.session_id, s.time_created FROM message m "
+            "JOIN session s ON s.id = m.session_id "
+            "WHERE m.id IN (SELECT message_id FROM part WHERE data LIKE ?) "
+            "ORDER BY s.time_created DESC LIMIT ?", (f"%{q}%", limit)).fetchall()
+        conn.close()
+    except Exception:  # BLE001
+        return []
+    return [{"source": "opencode", "sid": r["session_id"],
+             "when": _fmt_when_ts(r["time_created"]) if r["time_created"] else "",
+             "snippet": ""} for r in rows]
+
+
+def _fmt_when_ts(ts_ms: int) -> str:
+    try:
+        dt = datetime.fromtimestamp(ts_ms / 1000)
+        return dt.strftime("%d.%m %H:%M")
+    except Exception:  # BLE001
+        return ""
+
+
+# --------------------------------------------------------------- memory
+
+_MEMORY_FILES = ["SOUL.md", "PROJECTS.md", "MEMORY.md", "SELFIMPROVE.md", "BACKLOG.md"]
+
+
+def _memory_payload() -> list[dict]:
+    home = _settings.home
+    out = []
+    for name in _MEMORY_FILES:
+        p = home / name
+        if p.exists():
+            content = p.read_text(encoding="utf-8", errors="replace")
+            out.append({"name": name, "size": len(content),
+                        "content": content[-20000:]})
+        else:
+            out.append({"name": name, "size": 0, "content": ""})
+    return out
+
+
+def _memory_append(name: str, text: str) -> str:
+    if name not in _MEMORY_FILES:
+        return f"неизвестный файл: {name}"
+    text = text.strip()
+    if not text:
+        return "пустая запись — не сохранил"
+    p = _settings.home / name
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    block = f"\n\n### {stamp} (из окна GORD)\n{text}"
+    with open(p, "a", encoding="utf-8") as f:
+        f.write(block)
+    return f"дописал в {name} ({len(block)} симв.)"
+
+
+# --------------------------------------------------------------- skills
+
+_SKILLS_DIR = Path(__file__).parent.parent.parent / "skills"
+
+
+def _skills_payload() -> list[dict]:
+    out = []
+    for d in sorted(_SKILLS_DIR.iterdir()):
+        f = d / "SKILL.md"
+        if not d.is_dir() or not f.exists():
+            continue
+        raw = f.read_text(encoding="utf-8", errors="replace")
+        desc = ""
+        body = raw
+        if raw.lstrip().startswith("---"):
+            end = raw.find("---", raw.find("---") + 3)
+            if end != -1:
+                meta = raw[raw.find("---") + 3:end]
+                for line in meta.strip().splitlines():
+                    if line.startswith("description:"):
+                        desc = line[len("description:"):].strip().strip("\"'")
+                body = raw[end + 3:]
+        out.append({"name": d.name, "description": desc[:300],
+                    "size": len(raw), "content": body[:4000]})
+    return out
+
+
+# --------------------------------------------------------------- usage
+
+def _usage_payload() -> dict:
+    p = _settings.home / "usage.jsonl"
+    total_in = total_out = rows = today_in = today_out = 0
+    today = datetime.now().strftime("%Y-%m-%d")
+    try:
+        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                d = json.loads(line)
+            except Exception:  # BLE001
+                continue
+            if d.get("kind") != "loop":
+                continue
+            rows += 1
+            i, o = int(d.get("in", 0)), int(d.get("out", 0))
+            total_in += i
+            total_out += o
+            if str(d.get("ts", "")).startswith(today):
+                today_in += i
+                today_out += o
+    except OSError:
+        pass
+    return {"rows": rows, "in": total_in, "out": total_out,
+            "today_in": today_in, "today_out": today_out}
+
+
+# --------------------------------------------------------------- terminal
+
+def _run_term(cmd: str) -> None:
+    global _term_proc
+    with _term_lock:
+        if _term_proc is not None and _term_proc.poll() is None:
+            push("term_line", line="[уже выполняется команда — сначала Стоп]")
+            return
+        if not cmd.strip():
+            push("term_line", line="[пустая команда]")
+            return
+        push("term_line", line=f"$ {cmd}")
+        try:
+            proc = subprocess.Popen(
+                cmd, shell=True, cwd=str(_settings.home.parent),
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            _term_proc = proc
+        except Exception as exc:  # BLE001
+            push("term_line", line=f"[ошибка запуска: {exc}]")
+            return
+    threading.Thread(target=_stream_term, args=(proc,), daemon=True).start()
+
+
+def _stream_term(proc: subprocess.Popen) -> None:
+    try:
+        for line in proc.stdout:
+            push("term_line", line=line.rstrip("\n"))
+    except Exception:  # BLE001
+        pass
+    finally:
+        proc.wait()
+        global _term_proc
+        if _term_proc is proc:
+            _term_proc = None
+        push("term_done", code=proc.returncode)
+
+
+def _stop_term() -> None:
+    global _term_proc
+    with _term_lock:
+        proc = _term_proc
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+            push("term_line", line="[остановлено]")
+        except Exception:  # BLE001
+            pass
+
+
 # ---------------------------------------------------------------- http
 
 class Handler(BaseHTTPRequestHandler):
@@ -343,7 +621,35 @@ class Handler(BaseHTTPRequestHandler):
             self._json({
                 "busy": _busy, "session": _waku.session.session_id,
                 "sessions": _sessions_payload(), "agents": _agents_payload(),
+                "model": _settings.model, "provider": _settings.provider,
+                "small_model": _settings.small_model,
             })
+        elif path == "/api/model":
+            self._json(_model_payload())
+        elif path == "/api/history":
+            sid = (parse_qs(urlparse(self.path).query).get("sid") or [""])[0]
+            self._json({"sid": sid or _waku.session.session_id,
+                        "rows": _history_rows(sid or _waku.session.session_id)})
+        elif path == "/api/search":
+            q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0]
+            if not q.strip():
+                self._json({"results": []})
+            else:
+                self._json({"results": _search_gord(q) + _search_archive(q)})
+        elif path == "/api/memory":
+            self._json({"files": _memory_payload()})
+        elif path == "/api/skills":
+            self._json({"skills": _skills_payload()})
+        elif path.startswith("/api/skills/"):
+            name = Path(path).name
+            payload = _skills_payload()
+            found = next((s for s in payload if s["name"] == name), None)
+            if found is None:
+                self._text("not found", 404)
+            else:
+                self._json(found)
+        elif path == "/api/usage":
+            self._json(_usage_payload())
         elif path == "/api/agents":
             global _agents_data, _agents_probing
             _agents_data = _load_agents()
@@ -395,11 +701,37 @@ class Handler(BaseHTTPRequestHandler):
                 with _lock:
                     _waku.session.start_new(_waku.session.session_id)
                 push("session_changed", sid=_waku.session.session_id)
+            elif action == "delete":
+                sid = body.get("sid") or ""
+                try:
+                    _waku.conn.execute("DELETE FROM chat_log WHERE session_id = ?", (sid,))
+                    _waku.conn.commit()
+                except Exception as exc:  # BLE001
+                    self._json({"ok": False, "error": str(exc)})
+                    return
+                if sid == _waku.session.session_id:
+                    with _lock:
+                        _waku.session.start_new("default")
+                    push("session_changed", sid="default")
+                push("sessions", sessions=_sessions_payload())
             else:
                 self._json({"ok": False, "error": "unknown action"})
                 return
             self._json({"ok": True, "session": _waku.session.session_id,
                         "sessions": _sessions_payload()})
+        elif path == "/api/model":
+            msg = _apply_model(body.get("provider", ""), body.get("model", ""),
+                               body.get("small", ""))
+            self._json({"ok": True, "text": msg, **_model_payload()})
+        elif path == "/api/memory":
+            text = _memory_append(body.get("file", ""), body.get("text", ""))
+            self._json({"ok": True, "text": text})
+        elif path == "/api/term":
+            self._json({"ok": True})
+            _run_term(body.get("cmd", ""))
+        elif path == "/api/term/stop":
+            _stop_term()
+            self._json({"ok": True})
         elif path == "/api/agent":
             _agent_control(body.get("action", ""), body.get("name", ""), self)
         elif path == "/api/op":

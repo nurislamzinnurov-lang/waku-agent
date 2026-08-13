@@ -1,4 +1,5 @@
-/* GORD window logic: tabs, SSE, sessions, chat stream, agents, ops. */
+/* GORD window logic: tabs, SSE, sessions, chat stream, agents, ops,
+   model switching, memory, search, terminal, skills, settings. */
 
 "use strict";
 
@@ -9,6 +10,9 @@ const state = {
   session: "",
   sessions: [],
   agents: [],
+  model: null,       // /api/model payload
+  started: false,    // a conversation has been opened -> hide Home
+  usage: null,
 };
 
 /* ------------------------------------------------------------ tabs */
@@ -19,13 +23,16 @@ document.querySelectorAll(".tab").forEach((tab) => {
     document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
     tab.classList.add("active");
     $("#pane-" + tab.dataset.tab).classList.add("active");
+    if (tab.dataset.tab === "memory") loadMemory();
+    if (tab.dataset.tab === "skills") loadSkills();
+    if (tab.dataset.tab === "settings") loadModelInfo();
   });
 });
 
 /* --------------------------------------------------------- markdown */
 
 const esc = (s) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
    .replace(/"/g, "&quot;");
 
 function inlineMd(s) {
@@ -45,10 +52,12 @@ function mdLine(line) {
     return `<li>${inlineMd(line.replace(/^\s*[-*]\s+/, ""))}</li>`;
   if (/^\s*\d+\.\s+/.test(line))
     return `<li>${inlineMd(line.replace(/^\s*\d+\.\s+/, ""))}</li>`;
-  if (/^\s*>/ .test(line)) return `<blockquote>${inlineMd(line.replace(/^\s*>\s*/, ""))}</blockquote>`;
+  if (/^\s*>\s*/.test(line)) return `<blockquote>${inlineMd(line.replace(/^\s*>\s*/, ""))}</blockquote>`;
   if (/^\s*---+$/.test(line.trim())) return "<hr>";
   return `<p>${inlineMd(line)}</p>`;
 }
+
+let listBuf = [];
 
 function mdToHtml(text) {
   const lines = String(text).replace(/\r/g, "").split("\n");
@@ -89,11 +98,15 @@ function mdToHtml(text) {
   if (inList) out.push(`<${inList}>${listBuf.join("")}</${inList}>`);
   return out.join("");
 }
-let listBuf = [];
 
 /* ------------------------------------------------------------ chat */
 
 const msgs = $("#msgs");
+const autoscrollBox = $("#autoscroll");
+
+function scrollBottom() {
+  if (autoscrollBox.checked) msgs.scrollTop = msgs.scrollHeight;
+}
 
 function addMsg(who, html, when) {
   const el = document.createElement("div");
@@ -103,7 +116,7 @@ function addMsg(who, html, when) {
     `<span class="msg-when">${when || new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span></div>` +
     `<div class="msg-body">${html}</div>`;
   msgs.appendChild(el);
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollBottom();
   return el;
 }
 
@@ -112,11 +125,11 @@ function addEvent(text) {
   el.className = "event";
   el.innerHTML = text;
   msgs.appendChild(el);
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollBottom();
   return el;
 }
 
-let curMsg = null;       // streaming GORD bubble
+let curMsg = null;
 let typingEl = null;
 
 function startBubble() {
@@ -127,7 +140,7 @@ function startBubble() {
 function streamDelta(full) {
   if (!curMsg) startBubble();
   curMsg.querySelector(".msg-body").innerHTML = mdToHtml(full);
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollBottom();
 }
 
 function showTyping() {
@@ -137,27 +150,90 @@ function showTyping() {
     typingEl.textContent = "GORD печатает…";
     msgs.appendChild(typingEl);
   }
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollBottom();
 }
 
-function finishBubble() {
-  curMsg = null;
+function finishTyping() {
+  if (typingEl) { typingEl.remove(); typingEl = null; }
 }
+
+function finishBubble() { curMsg = null; }
 
 /* ---------------------------------------------------------- sessions */
 
 function renderSessions() {
   const list = $("#session-list");
   list.innerHTML = "";
-  state.sessions.forEach((s) => {
-    const b = document.createElement("button");
-    b.className = "session" + (s.current ? " current" : "");
-    b.innerHTML =
-      `<div class="s-name">${esc(s.id)}</div>` +
-      `<div class="s-time">${esc(s.when)} · ${s.count} сообщ.</div>`;
-    b.addEventListener("click", () => switchSession(s.id));
-    list.appendChild(b);
+  (state.sessions || []).forEach((s) => {
+    const wrap = document.createElement("div");
+    wrap.className = "session" + (s.current ? " current" : "");
+    wrap.innerHTML =
+      `<div class="s-row">
+         <div class="s-cols">
+           <div class="s-name">${esc(s.id)}</div>
+           <div class="s-time">${esc(s.when)} · ${s.count} сообщ.</div>
+         </div>
+         <button class="s-del" title="удалить этот чат">✕</button>
+       </div>`;
+    wrap.addEventListener("click", (e) => {
+      if (e.target.closest(".s-del")) return;
+      if (s.id === state.session) return;
+      openSession(s.id);
+    });
+    wrap.querySelector(".s-del").addEventListener("click", async () => {
+      if (!confirm(`Удалить чат «${s.id}» (${s.count} сообщений)? Это действие необратимо.`)) return;
+      await post("/api/session", { action: "delete", sid: s.id });
+      if (s.id === state.session) {
+        msgs.innerHTML = "";
+        curMsg = typingEl = null;
+        state.started = false;
+        $("#home").classList.remove("hidden");
+      }
+    });
+    list.appendChild(wrap);
   });
+  renderHomeSessions();
+}
+
+function renderHomeSessions() {
+  const box = $("#home-session-list");
+  box.innerHTML = "";
+  (state.sessions || []).slice(0, 8).forEach((s) => {
+    const b = document.createElement("button");
+    b.className = "home-session";
+    b.innerHTML = `<span class="h-name">${esc(s.id)}</span>` +
+      `<span class="h-time">${esc(s.when)} · ${s.count} сообщ.</span>`;
+    b.addEventListener("click", () => {
+      openSession(s.id);
+      $("html").scrollTo(0, 0);
+    });
+    box.appendChild(b);
+  });
+}
+
+async function openSession(sid) {
+  closeHome();
+  if (sid !== state.session) await post("/api/session", { action: "switch", sid });
+  msgs.innerHTML = "";
+  curMsg = typingEl = null;
+  try {
+    const r = await fetch("/api/history?sid=" + encodeURIComponent(sid));
+    const data = await r.json();
+    (data.rows || []).forEach((row) => {
+      addMsg(row.role === "user" ? "user" : "gord", mdToHtml(row.content), fmtWhen(row.when));
+    });
+  } catch (_) {}
+}
+
+function fmtWhen(ts) {
+  if (!ts) return "";
+  const m = String(ts).match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/);
+  return m ? m[2] : String(ts).slice(0, 16);
+}
+
+function closeHome() {
+  state.started = true;
+  $("#home").classList.add("hidden");
 }
 
 async function switchSession(sid) {
@@ -165,9 +241,277 @@ async function switchSession(sid) {
   await post("/api/session", { action: "switch", sid });
 }
 
-$("#btn-new").addEventListener("click", () => post("/api/session", { action: "new" }));
+$("#btn-new").addEventListener("click", async () => {
+  await post("/api/session", { action: "new" });
+  msgs.innerHTML = "";
+  curMsg = typingEl = null;
+  closeHome();
+  addEvent("— новая сессия");
+});
 
-/* ----------------------------------------------------------- agents */
+$("#btn-home-new").addEventListener("click", () => $("#btn-new").click());
+
+$("#btn-home-continue").addEventListener("click", () => {
+  const s = (state.sessions || []).find((x) => x.current) || (state.sessions || [])[0];
+  if (s) openSession(s.id);
+  else $("#btn-new").click();
+});
+
+$("#btn-clear-chat").addEventListener("click", async () => {
+  if (!state.started && !msgs.children.length) return;
+  if (!confirm("Очистить этот чат (история останется в state.db)?")) return;
+  await post("/api/session", { action: "clear" });
+  msgs.innerHTML = "";
+  curMsg = typingEl = null;
+  addEvent("— чат очищен");
+});
+
+/* ------------------------------------------------------------ model */
+
+function fillProviderSelect(sel) {
+  const provs = (state.model && state.model.providers) || [];
+  sel.innerHTML = "";
+  const cur = state.model ? state.model.provider : "";
+  if (!provs.includes(cur)) provs.unshift(cur);
+  provs.filter(Boolean).forEach((p) => {
+    const o = document.createElement("option");
+    o.value = p;
+    o.textContent = p;
+    sel.appendChild(o);
+  });
+  sel.value = cur;
+}
+
+function fillModelSelect(sel, model, smallOnly) {
+  sel.innerHTML = "";
+  const m = state.model || { catalog: {} };
+  const prov = m.provider;
+  const ids = m.catalog[prov] || [];
+  const active = smallOnly ? m.small_model : m.model;
+  const list = smallOnly
+    ? [active, ...ids.filter((x) => x !== active)].slice(0, 200)
+    : [active, ...ids.filter((x) => x !== active)];
+  list.forEach((id) => {
+    const o = document.createElement("option");
+    o.value = id;
+    o.textContent = id.length > 48 ? id.slice(0, 45) + "…" : id;
+    o.title = id;
+    sel.appendChild(o);
+  });
+  if (sel === $("#set-model") || sel === $("#home-model")) {
+    sel.value = active;
+    const full = document.createElement("option");
+    full.value = "§custom";
+    full.textContent = "— ввести своё название —";
+    sel.appendChild(full);
+  } else {
+    sel.value = active;
+  }
+}
+
+async function loadModelInfo() {
+  try {
+    const r = await fetch("/api/model");
+    state.model = await r.json();
+    ["#home-provider", "#set-provider"].forEach((s) => fillProviderSelect($(s)));
+    ["#home-model", "#set-model"].forEach((s) => fillModelSelect($(s), null, false));
+    fillModelSelect($("#set-small"), null, true);
+    fillModelSelect($("#quick-model"), null, false);
+    $("#env-path").textContent = state.model.env_path;
+    $("#home-path").textContent = state.model.home;
+    renderModelChips();
+  } catch (_) {}
+}
+
+function renderModelChips() {
+  const m = state.model;
+  if (!m) return;
+  $("#model-chip").textContent = `⚙ ${m.model}`;
+  $("#model-chip").classList.add("primary");
+  $("#quick-model").value = m.model;
+}
+
+async function applyModel(provider, model, small) {
+  $("#model-status").textContent = "применяю…";
+  $("#set-status").textContent = "применяю…";
+  const r = await post("/api/model", { provider, model, small });
+  if (r && r.provider) {
+    state.model = { provider: r.provider, model: r.model, small_model: r.small_model,
+                    env_path: r.env_path, home: r.home, pinned: r.pinned,
+                    providers: r.providers, catalog: r.catalog };
+    renderModelChips();
+  }
+  const txt = (r && r.text) || "ошибка";
+  $("#model-status").textContent = txt;
+  $("#set-status").textContent = txt;
+}
+
+$("#btn-home-apply").addEventListener("click", () =>
+  applyModel($("#home-provider").value, $("#home-model").value === "§custom"
+    ? prompt("Название модели:") || state.model.model : $("#home-model").value));
+
+$("#btn-set-apply").addEventListener("click", () =>
+  applyModel($("#set-provider").value,
+    $("#set-model").value === "§custom" ? prompt("Название модели:") || state.model.model : $("#set-model").value,
+    $("#set-small").value));
+
+$("#quick-model").addEventListener("change", () => {
+  if (!$("#quick-model").value || state.model.provider) {
+    applyModel(state.model.provider, $("#quick-model").value === "§custom"
+      ? prompt("Название модели:") || state.model.model : $("#quick-model").value, "");
+  }
+});
+
+/* ---------------------------------------------------------- usage */
+
+async function loadUsage() {
+  try {
+    const r = await fetch("/api/usage");
+    const u = await r.json();
+    state.usage = u;
+    $("#usage-chip").textContent = `токены: ${fmtNum(u.today_in + u.today_out)} сегодня / ${fmtNum(u.in + u.out)} всего`;
+    $("#usage-line").textContent = `${fmtNum(u.in)} входа + ${fmtNum(u.out)} выхода · ${u.rows} ходов (сегодня: ${fmtNum(u.today_in)} + ${fmtNum(u.today_out)})`;
+  } catch (_) {}
+}
+
+function fmtNum(n) {
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+  if (n >= 1000) return (n / 1000).toFixed(1) + "k";
+  return String(n);
+}
+
+/* ---------------------------------------------------------- search */
+
+$("#btn-search").addEventListener("click", doSearch);
+$("#search-input").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+
+async function doSearch() {
+  const q = $("#search-input").value.trim();
+  const out = $("#search-results");
+  if (!q) { out.innerHTML = ""; return; }
+  out.innerHTML = '<div class="empty-hint">ищу…</div>';
+  try {
+    const r = await fetch("/api/search?q=" + encodeURIComponent(q));
+    const data = await r.json();
+    const res = data.results || [];
+    out.innerHTML = "";
+    if (!res.length) { out.innerHTML = '<div class="empty-hint">ничего не нашлось</div>'; return; }
+    res.forEach((hit) => {
+      const div = document.createElement("div");
+      div.className = "result";
+      div.innerHTML =
+        `<div class="r-head">
+           <span class="r-src">${hit.source === "gord" ? "GORD" : "opencode"}</span>
+           <span class="r-sid">${esc(hit.sid || "")}</span>
+           <span class="r-when">${esc(hit.when || "")}</span>
+         </div>` +
+        (hit.snippet ? `<div class="r-snip">${esc(hit.snippet)}</div>` : "");
+      div.addEventListener("click", () => {
+        if (hit.source === "gord") {
+          $("#tabs").querySelector('[data-tab="chat"]').click();
+          openSession(hit.sid);
+        } else {
+          div.querySelector(".r-snip").textContent =
+            "архив opencode — открывается только из сайдбара GORD по другим сессиям";
+        }
+      });
+      out.appendChild(div);
+    });
+  } catch (_) { out.innerHTML = '<div class="empty-hint">ошибка поиска</div>'; }
+}
+
+/* ---------------------------------------------------------- memory */
+
+let memFiles = [];
+
+async function loadMemory() {
+  try {
+    const r = await fetch("/api/memory");
+    const data = await r.json();
+    memFiles = data.files || [];
+    const nav = $("#memory-files");
+    nav.innerHTML = "";
+    memFiles.forEach((f) => {
+      const b = document.createElement("button");
+      b.className = "mem-file" + (f.name === "SOUL.md" ? " active" : "");
+      b.textContent = `${f.name} (${Math.round(f.size / 1024)}кб)`;
+      b.addEventListener("click", () => {
+        nav.querySelectorAll(".mem-file").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        $("#memory-content").textContent = f.content || "(файл пуст)";
+      });
+      nav.appendChild(b);
+    });
+    if (memFiles.length) {
+      $("#memory-files .mem-file.active").click();
+    }
+  } catch (_) {}
+}
+
+$("#btn-memory-save").addEventListener("click", async () => {
+  const file = $("#memory-files .mem-file.active");
+  const text = $("#memory-note").value.trim();
+  if (!file || !text) { $("#memory-status").textContent = "выбери файл и напиши что-нибудь"; return; }
+  const r = await post("/api/memory", { file: file.textContent.split(" ")[0], text });
+  $("#memory-status").textContent = (r && r.text) || "ошибка";
+  $("#memory-note").value = "";
+  loadMemory();
+});
+
+/* ---------------------------------------------------------- skills */
+
+async function loadSkills() {
+  try {
+    const r = await fetch("/api/skills");
+    const data = await r.json();
+    const box = $("#skill-list");
+    box.innerHTML = "";
+    (data.skills || []).forEach((s) => {
+      const card = document.createElement("button");
+      card.className = "skill-card";
+      card.innerHTML =
+        `<div class="s-title">${esc(s.name)}</div>` +
+        `<div class="s-desc">${esc(s.description || "—")}</div>` +
+        `<div class="s-size">${s.size} симв. · SKILL.md</div>`;
+      card.addEventListener("click", () => showSkill(s));
+      box.appendChild(card);
+    });
+  } catch (_) {}
+}
+
+function showSkill(s) {
+  $("#skill-list").classList.add("hidden");
+  $("#skill-detail").classList.remove("hidden");
+  $("#skill-name").textContent = s.name;
+  $("#skill-content").textContent = s.content || "";
+}
+
+$("#btn-skill-back").addEventListener("click", () => {
+  $("#skill-detail").classList.add("hidden");
+  $("#skill-list").classList.remove("hidden");
+});
+
+/* ---------------------------------------------------------- terminal */
+
+$("#btn-term-run").addEventListener("click", runTerm);
+$("#term-input").addEventListener("keydown", (e) => { if (e.key === "Enter") runTerm(); });
+$("#btn-term-stop").addEventListener("click", () => post("/api/term/stop"));
+
+function runTerm() {
+  const cmd = $("#term-input").value;
+  if (!cmd.trim()) return;
+  $("#term-input").value = "";
+  post("/api/term", { cmd });
+}
+
+function termLine(line) {
+  const pre = $("#term-lines");
+  if (pre.textContent === "$ команда появится здесь…") pre.textContent = "";
+  pre.textContent += line + "\n";
+  pre.scrollTop = pre.scrollHeight;
+}
+
+/* ------------------------------------------------------------ agents */
 
 async function refreshAgents() {
   try {
@@ -198,7 +542,7 @@ function renderAgents() {
       `<div class="a-status">${esc(a.title)} — ${esc(a.status)}${a.pid ? " · pid " + esc(a.pid) : ""}</div>` +
       cmd +
       `<div class="card-btns">
-         <button class="btn" id="ag-${esc(a.name)}" data-action="start">Запустить</button>
+         <button class="btn" data-action="start">Запустить</button>
          <button class="btn" data-action="stop">Остановить</button>
        </div>`;
     card.querySelectorAll("button").forEach((btn) => {
@@ -249,6 +593,7 @@ $("#btn-send").addEventListener("click", send);
 async function send() {
   const text = input.value.trim();
   if (!text || state.busy) return;
+  closeHome();
   input.value = "";
   autoGrow();
   addMsg("user", mdToHtml(text));
@@ -263,16 +608,13 @@ async function send() {
   }
 }
 
-function finishTyping() {
-  if (typingEl) { typingEl.remove(); typingEl = null; }
-}
-
 $("#btn-stop").addEventListener("click", () => post("/api/stop"));
 
 function setBusy(busy) {
   state.busy = busy;
   $("#btn-send").classList.toggle("hidden", busy);
   $("#btn-stop").classList.toggle("hidden", !busy);
+  $("#chat-head").classList.toggle("busy", busy);
 }
 
 async function post(url, body) {
@@ -305,8 +647,6 @@ function handle(ev) {
     case "busy":
       setBusy(ev.busy);
       break;
-    case "turn_start":
-      break;
     case "text":
       finishTyping();
       if (!curMsg) startBubble();
@@ -326,6 +666,7 @@ function handle(ev) {
       break;
     case "done":
       finishBubble();
+      loadUsage();
       break;
     case "stopped":
       finishBubble();
@@ -338,6 +679,7 @@ function handle(ev) {
     case "sessions":
       state.sessions = ev.sessions || [];
       renderSessions();
+      loadUsage();
       break;
     case "session_changed":
       loadState();
@@ -346,11 +688,26 @@ function handle(ev) {
       state.agents = ev.agents || [];
       renderAgents();
       break;
+    case "model_changed":
+      if (state.model) {
+        state.model.provider = ev.provider;
+        state.model.model = ev.model;
+        state.model.small_model = ev.small_model;
+        renderModelChips();
+        loadModelInfo();
+      }
+      break;
     case "op_line":
       opLine(ev.line);
       break;
     case "op_done":
       opLine(`[exit ${ev.code}]`);
+      break;
+    case "term_line":
+      termLine(ev.line);
+      break;
+    case "term_done":
+      termLine(`[exit ${ev.code}]`);
       break;
   }
 }
@@ -366,11 +723,19 @@ async function loadState() {
     renderSessions();
     setBusy(s.busy);
     if (s.busy) showTyping();
+    $("#session-label").textContent = "сессия: " + s.session;
+    if (s.model) {
+      $("#model-chip").textContent = "⚙ " + s.model;
+      $("#model-chip").classList.add("primary");
+    }
   } catch (_) {}
 }
 
 loadState();
+loadModelInfo();
+loadUsage();
 refreshAgents();
 connectSSE();
 setInterval(refreshAgents, 3000);
+setInterval(loadUsage, 60000);
 $("#input").focus();
