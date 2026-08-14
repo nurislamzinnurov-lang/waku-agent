@@ -40,9 +40,19 @@
         <span id="session-label" class="chip muted-chip">сессия: …</span>
         <button id="btn-collapse-tools" class="chip-btn" title="свернуть все инструменты">Свернуть инструменты</button>
         <button id="btn-clear-chat" class="chip-btn" title="очистить чат (не удаляет сессию)">Очистить чат</button>
+        <button id="btn-tasks-panel" class="chip-btn" title="панель задач (план GORD)">Задачи</button>
       </div>
-      <div id="msgs">
-        <div class="watermark" aria-hidden="true">GORD</div>
+      <div id="chat-main">
+        <div id="msgs">
+          <div class="watermark" aria-hidden="true">GORD</div>
+        </div>
+        <div id="tasks-panel" class="hidden">
+          <div class="tp-head">
+            <span>Задачи GORD</span>
+            <button id="btn-tp-refresh" class="chip-btn" title="обновить">Обновить</button>
+          </div>
+          <div id="tp-list" class="tp-list"></div>
+        </div>
       </div>
       <div id="home">
         <h1 class="home-title"><span id="home-dot">●</span> GORD</h1>

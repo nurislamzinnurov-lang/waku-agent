@@ -97,7 +97,9 @@ def main() -> None:
 
 
 def goal_main() -> None:
-    """waku goal <text>: set the long-run goal and start working on it."""
+    """waku goal <text>: set the long-run goal, split it into tasks and keep
+    working turn after turn (auto-resume until the plan is done or the
+    safety ceiling of consecutive rounds is reached)."""
     goal = " ".join(sys.argv[1:]).strip()
     if not goal:
         print("Usage: waku goal \"описание задачи\"")
@@ -108,17 +110,17 @@ def goal_main() -> None:
     settings = load_settings()
     save(settings.home, goal=goal, notes="только поставлена цель")
     print("[longrun] цель сохранена — начинаю работу, прогресс можно вести тулзой checkpoint")
-    print("=" * 60)
+
     waku = Waku(settings)
     waku.session.session_id = "goal"
-    result = waku.respond(goal + "\n\n(Это долгосрочная цель. Спланируй шаги, начни выполнять; "
-                              "если не успеешь за цикл — сохрани прогресс тулзой checkpoint.)",
-                          source="goal")
-    print("\n" + result.reply)
+    _work(waku, goal,
+          "(Это долгосрочная цель. Спланируй шаги, начни выполнять; "
+          "если не успеешь за цикл — сохрани прогресс тулзой checkpoint.)")
 
 
 def resume_main() -> None:
-    """waku resume: continue the interrupted task from its checkpoint."""
+    """waku resume: continue the interrupted task from its checkpoint, and
+    keep going until the goal is finished (with a rounds safety ceiling)."""
     from waku.app import Waku
     from waku.config import load_settings
 
@@ -136,5 +138,47 @@ def resume_main() -> None:
               + "\n\nПродолжай с того места, где остановился. Сначала обнови план в "
                 "чекпойнте (тулза checkpoint), если нужно, затем работай дальше. "
                 "Подтверди в конце, что сделано.")
-    result = waku.respond(prompt, source="resume")
-    print("\n" + result.reply)
+    _work(waku, prompt, "")
+
+
+def _work(waku, prompt: str, suffix: str) -> None:
+    """Drive goal turns back-to-back: after each turn, if the checkpoint still
+    has unfinished steps, resume automatically — up to MAX_ROUNDS per run, so
+    an endless goal can't spin forever on its own."""
+    import time
+    from waku.ops.longrun import load as checkpoint_load
+
+    MAX_ROUNDS = int(__import__("os").getenv("WAKU_GOAL_MAX_ROUNDS", "10"))
+    rounds = 0
+    while rounds < MAX_ROUNDS:
+        rounds += 1
+        print(f"\n[longrun] раунд {rounds}/{MAX_ROUNDS}")
+        result = waku.respond(prompt + (suffix if rounds == 1 else ""), source="goal")
+        print("\n" + result.reply)
+        if result.iterations < waku.settings.max_iterations and result.tool_calls:
+            # finished this round inside the budget — the agent decided to stop
+            if "продолжай" in (result.reply or "").lower() or "resume" in (result.reply or "").lower():
+                pass  # model asked to continue → let it run another round
+            else:
+                state = checkpoint_load(waku.settings.home)
+                plan = state.get("plan") or []
+                done = state.get("done") or []
+                if plan and len(done) >= len(plan) or not plan:
+                    print("[longrun] план завершён. Работа окончена.")
+                    return
+        state = checkpoint_load(waku.settings.home)
+        plan = state.get("plan") or []
+        done = state.get("done") or []
+        if plan and len(done) >= len(plan):
+            print("[longrun] все шаги плана отмечены сделанными. Работа окончена.")
+            return
+        if not state.get("goal") and not plan:
+            print("[longrun] чекпойнт пуст — останавливаюсь.")
+            return
+        time.sleep(2)
+        prompt = ("Продолжай долгосрочную задачу. Состояние чекпойнта:\n"
+                  + render(checkpoint_load(waku.settings.home))
+                  + "\n\nРаботай дальше по плану, по одной задаче за раз. "
+                    "Когда план будет завершён — явно напиши, что всё готово.")
+    print(f"\n[longrun] достигнут предел раундов ({MAX_ROUNDS}) — работа поставлена на паузу. "
+          "Запусти `waku resume`, чтобы продолжить.")

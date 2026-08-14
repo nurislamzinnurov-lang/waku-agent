@@ -607,6 +607,58 @@ $("#btn-task-add").addEventListener("click", async () => {
 });
 $("#task-title").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btn-task-add").click(); });
 
+/* ------------------------------------------------ tasks mini-panel (chat) */
+
+let tpCache = [];
+let tpTimer = 0;
+
+async function refreshTasksMini(throttle) {
+  if (throttle) {
+    if (tpTimer) return;
+    tpTimer = setTimeout(() => { tpTimer = 0; }, 4000);
+  }
+  try {
+    const r = await fetch("/api/tasks");
+    const data = await r.json();
+    tpCache = data.tasks || [];
+    renderTasksMini();
+  } catch (_) {}
+}
+
+function renderTasksMini() {
+  const list = $("#tp-list");
+  if (!list) return;
+  const open = tpCache.filter((t) => t.status !== "done");
+  const doneCount = tpCache.length - open.length;
+  if (!tpCache.length) {
+    list.innerHTML = '<div class="tp-empty">Задач пока нет. Дай GORD многошаговую просьбу — он сам распишет план сюда.</div>';
+    return;
+  }
+  const label = { todo: "в очереди", in_progress: "выполняю", done: "готово", blocked: "застряло" };
+  const rows = open.slice(0, 10).map((t) =>
+    `<div class="tp-item${t.status === "in_progress" ? " run" : ""}">
+       <div class="tp-title">${esc(t.title || "")}</div>
+       <div class="tp-status">#${esc(String(t.id))} — ${label[t.status] || t.status}</div>
+     </div>`).join("");
+  const tail = open.length > 10 ? `<div class="tp-empty">+ ещё ${open.length - 10}… (вкладка «Задачи»)</div>` : "";
+  const doneRow = doneCount ? `<div class="tp-empty">✓ готово: ${doneCount}</div>` : "";
+  list.innerHTML = rows + tail + doneRow;
+}
+
+$("#btn-tasks-panel").addEventListener("click", () => {
+  const panel = $("#tasks-panel");
+  panel.classList.toggle("hidden");
+  localStorage.setItem("tp_visible", panel.classList.contains("hidden") ? "0" : "1");
+  refreshTasksMini();
+});
+$("#btn-tp-refresh").addEventListener("click", () => refreshTasksMini());
+document.addEventListener("DOMContentLoaded", () => {
+  if (localStorage.getItem("tp_visible") === "1") {
+    $("#tasks-panel").classList.remove("hidden");
+  }
+  refreshTasksMini();
+});
+
 /* ---------------------------------------------------------- search */
 
 $("#btn-search").addEventListener("click", doSearch);
@@ -849,6 +901,7 @@ function setBusyUI(sid) {
 function setBusy(sid, busy) {
   state.busySessions[sid] = busy;
   if (isActive(sid)) setBusyUI(sid);
+  if (!busy) refreshTasksMini();
 }
 
 async function post(url, body) {
@@ -887,6 +940,7 @@ function handle(ev) {
       break;
     case "tool":
       addItemTo(sid, { kind: "toolbox", t: ev });
+      refreshTasksMini(true);
       break;
     case "gate":
       addItemTo(sid, { kind: "event", html: `— память · ${esc(ev.decision)}${ev.reason ? " — " + esc(String(ev.reason).slice(0, 120)) : ""}` });

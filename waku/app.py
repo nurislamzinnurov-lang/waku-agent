@@ -92,9 +92,8 @@ class Waku:
 
             # Long-run guard: a multi-step task that hits the iteration limit
             # is NOT lost — its goal and progress are saved to longrun.json so
-            # `waku resume` can continue the work in a fresh turn.
-            if (result.iterations >= self.settings.max_iterations
-                    and result.tool_calls and getattr(self.settings, "coding", False)):
+            # `waku resume` (or the Tasks tab) can continue the work.
+            if result.iterations >= self.settings.max_iterations and result.tool_calls:
                 from waku.ops.longrun import save as checkpoint_save
 
                 done = [f"{c['tool']}({c['args']}) -> {c['output'][:200]}" for c in result.tool_calls[-3:]]

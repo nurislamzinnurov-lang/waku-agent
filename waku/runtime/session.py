@@ -41,6 +41,22 @@ Rules:
 """
 
 
+TASK_DISCIPLINE = """\
+Task discipline (follow strictly):
+- A request with several distinct jobs ("do X and Y", "fix everything", a
+  big multi-step goal) MUST be split into a task list first: one create_task
+  call per job, then work through the list one at a time.
+- One task per turn. Set it to in_progress before acting, and to done the
+  moment it's finished — then move to the next. Never juggle two tasks in
+  one turn, never start work without a plan when the request is multi-step.
+- If you run out of iterations mid-task, update_task to mark where you
+  stopped, tell the user the exact next step, and invite them to say
+  "продолжай" (or use /resume) to pick the work back up.
+- At the end of a working turn give a one-line progress summary: done vs
+  remaining tasks (use list_tasks if you lost track).
+"""
+
+
 def load_soul(settings: Settings) -> str:
     """SOUL.md is the editable persona file, created on first run. Changing it
     changes who your Waku is — that's procedural memory at its simplest."""
@@ -67,6 +83,7 @@ class Session:
         # Local time WITH the timezone name — enough to resolve "in 30 minutes".
         now = datetime.now().astimezone()
         parts = [load_soul(self.settings),
+                 TASK_DISCIPLINE,
                  f"\nRight now it is {now:%A, %Y-%m-%d %H:%M} ({now:%Z}, UTC{now:%z}).",
                  # the agent should know its own brain — "what model are you?"
                  # is the first question every curious user asks

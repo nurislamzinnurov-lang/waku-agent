@@ -17,6 +17,8 @@ End-loop guardrails (the orange box's exit conditions):
 
 from __future__ import annotations
 
+import json
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -59,35 +61,75 @@ def run_loop(
     notify = observer or (lambda kind, ev: None)
     result = LoopResult(reply="")
     can_stream = stream and hasattr(client.messages, "stream")
+    ctx_limit = int(os.getenv("WAKU_LOOP_CTX_LIMIT", "90000"))
+    last_seen: dict[str, Any] | None = None
+
+    def _est_tokens() -> int:
+        # cheap proxy: 4 chars ~ 1 token; good enough to keep the context
+        # from blowing past the model's window mid-tool-loop. str() is used
+        # instead of json.dumps: message content carries SDK objects that are
+        # not JSON-serializable.
+        return sum(len(str(m)) for m in messages) // 4
+
+    def _squeeze() -> None:
+        # Tool results of earlier iterations are already seen by the model;
+        # once we approach the context limit, compress the OLDEST results so
+        # later iterations still fit in the window.
+        while _est_tokens() > ctx_limit:
+            compressed = False
+            for m in messages[1:][::-1]:
+                content = m.get("content")
+                if isinstance(content, list) and content and isinstance(content[0], dict) \
+                        and content[0].get("type") == "tool_result":
+                    m["content"] = [{"type": "tool_result",
+                                     "tool_use_id": content[0].get("tool_use_id", ""),
+                                     "content": "[результат тула сжат: детали в трейсе]"}]
+                    compressed = True
+                    break
+            if not compressed:
+                break
+        notify("ctx_squeeze", {"est_tokens": _est_tokens(), "limit": ctx_limit})
+
+    def _call() -> Any:
+        if can_stream:
+            with client.messages.stream(
+                model=model, system=system, messages=messages,
+                tools=tools.schemas(), max_tokens=max_tokens,
+            ) as s:
+                for delta in s.text_stream:
+                    notify("text", {"delta": delta})
+                return s.get_final_message()
+        return client.messages.create(
+            model=model, system=system, messages=messages,
+            tools=tools.schemas(), max_tokens=max_tokens,
+        )
 
     for iteration in range(1, max_iterations + 1):
         result.iterations = iteration
 
         # ---- reason: one LLM call with the current working memory
         response = None
-        if can_stream:
-            try:
-                with client.messages.stream(
-                    model=model, system=system, messages=messages,
-                    tools=tools.schemas(), max_tokens=max_tokens,
-                ) as s:
-                    for delta in s.text_stream:
-                        notify("text", {"delta": delta})
-                    response = s.get_final_message()
-            except Exception as exc:
-                # Make the fallback visible: without this event a dead stream
-                # looks exactly like a clean single call in the trace, and the
-                # retry stays invisible. Behavior is unchanged (retry below).
-                notify("stream_fallback", {"iteration": iteration, "error": str(exc)[:200]})
-                response = None  # any streaming hiccup → fall back to one call
-        if response is None:
-            response = client.messages.create(
-                model=model,
-                system=system,
-                messages=messages,
-                tools=tools.schemas(),
-                max_tokens=max_tokens,
-            )
+        try:
+            response = _call()
+        except Exception as exc:
+            # A dead provider call must never kill the whole session: report
+            # the failure as the reply and let the gateway stay alive.
+            if not result.tool_calls and iteration == 1:
+                err = str(exc)[:300]
+                notify("loop_error", {"iteration": iteration, "error": err})
+                result.reply = (f"Не получилось достучаться до модели: {err}\n"
+                                "Проверь, жив ли ключ (Настройки → статус), и попробуй ещё раз.")
+                return result
+            notify("stream_fallback", {"iteration": iteration, "error": str(exc)[:200]})
+            # transient API hiccup mid-loop: one retry, then give up politely
+            if iteration >= max_iterations:
+                notify("loop_error", {"iteration": iteration, "error": str(exc)[:200]})
+                result.reply = ("Похоже, я сломался посреди работы: "
+                                f"{str(exc)[:200]}.\nПрогресс этой задачи сохранён — скажи "
+                                "«продолжай», и я подниму всё заново.")
+                result.tool_calls = result.tool_calls[-3:]
+                return result
+            continue
         notify("llm", {"iteration": iteration, "stop_reason": response.stop_reason,
                        "usage": {"in": response.usage.input_tokens, "out": response.usage.output_tokens}})
 
@@ -115,6 +157,24 @@ def run_loop(
             )
         messages.append({"role": "user", "content": tool_results})
 
+        # ---- anti-spin: the same call twice in a row means the model is
+        # going in circles (a tool that silently returns nothing); stop the
+        # turn instead of burning the whole iteration budget on it
+        def _sig(c: Any) -> str:
+            return json.dumps({"t": c.name, "a": c.input}, ensure_ascii=False, sort_keys=True)
+        sigs = [_sig(c) for c in tool_uses]
+        if last_seen is not None and sigs and sigs == [_sig(x) for x in last_seen]:
+            result.reply = ("Я зациклился на одном и том же действии и остановился. "
+                            "Скажи «продолжай» — я перепроверю и пойду дальше.")
+            notify("loop_guard", {"why": "repeat tool call", "sig": sigs[0][:120]})
+            return result
+        last_seen = tool_uses
+
+        # keep the context window from growing forever on a long tool chain
+        if _est_tokens() > ctx_limit:
+            _squeeze()
+
     # ---- guardrail 2: ran out of iterations
-    result.reply = "(I hit my iteration limit before finishing — try breaking the request into smaller steps.)"
+    result.reply = ("Я упёрся в лимит шагов в этой задаче. Прогресс сохранён — скажи "
+                    "«продолжай», и я продолжу с того места (или смотри вкладку «Задачи»).")
     return result
