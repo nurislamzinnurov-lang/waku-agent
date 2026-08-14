@@ -16,8 +16,12 @@
       <span class="brand-sub">0.2 · автономный агент</span>
     </div>
     <button id="btn-new" class="btn btn-primary btn-block">+ Новый чат</button>
+    <input id="session-filter" type="text" placeholder="Найти чат…" autocomplete="off">
     <div id="session-list"></div>
-    <div id="sidebar-foot" title="путь к .waku">локально · Windows</div>
+    <div id="sidebar-foot" title="статус GORD">
+      <span id="st-dot" class="status-dot"></span>
+      <span id="st-text">подключение…</span>
+    </div>
   </aside>
 
   <main id="main">
@@ -46,6 +50,7 @@
         <div id="msgs">
           <div class="watermark" aria-hidden="true">GORD</div>
         </div>
+        <button id="btn-down" title="вниз (прокрутить чат)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
         <div id="tasks-panel" class="hidden">
           <div class="tp-head">
             <span>Задачи GORD</span>
@@ -84,6 +89,7 @@
         <span id="usage-chip" class="chip muted-chip"></span>
         <span class="spacer"></span>
         <label class="autoscroll"><input type="checkbox" id="autoscroll" checked> автопрокрутка</label>
+        <span class="kbd-hint">Ctrl+K — поиск · Ctrl+L — чат · Ctrl+N — новый</span>
       </div>
     </section>
 
@@ -269,6 +275,7 @@
   </main>
 
 </div>
+<div id="toasts"></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -79,12 +79,52 @@ function mdLine(line) {
 }
 
 let listBuf = [];
+let codeLang = "";
 
 function codeBlock(codeHtml) {
   // code blocks carry a copy button; clicks are handled by one delegated
   // listener on #msgs (the chat is re-rendered constantly, so per-node
   // listeners would leak and stale-node click handlers would go nowhere)
   return `<div class="code-wrap"><button class="code-copy" title="скопировать">Копировать</button><pre><code>${codeHtml}</code></pre></div>`;
+}
+
+const HL_KEYWORDS = {
+  py: "def|class|return|if|elif|else|for|while|import|from|as|with|try|except|finally|raise|pass|break|continue|lambda|yield|global|nonlocal|in|is|not|and|or|None|True|False|async|await|self|match|case|del|assert",
+  js: "function|return|if|else|for|while|break|continue|const|let|var|new|typeof|instanceof|class|extends|super|this|async|await|import|export|from|try|catch|finally|throw|switch|case|default|null|undefined|true|false|of|in",
+  bash: "if|then|else|elif|fi|for|while|do|done|case|esac|function|return|local|export|echo|exit|cd|sudo",
+  json: "true|false|null",
+  py2: null,
+};
+
+function highlightCode(code, lang) {
+  const h = esc(code);
+  const kw = HL_KEYWORDS[lang] || "";
+  if (!kw && lang !== "py") return h;
+  const strRe = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)/g;
+  const strs = [];
+  let out = h.replace(strRe, (m) => {
+    strs.push(m);
+    return "\u0000" + (strs.length - 1) + "\u0000";
+  });
+  out = out.replace(/(#.*$|(?:\/\/)[^\n]*$)/gm, (m) => `<span class="tok-com">${m}</span>`);
+  if (kw) out = out.replace(new RegExp("\\b(" + kw + ")\\b", "g"), '<span class="tok-kw">$1</span>');
+  if (lang !== "bash") out = out.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+  out = out.replace(/\u0000(\d+)\u0000/g, (_, i) => `<span class="tok-str">${strs[+i]}</span>`);
+  return out;
+}
+
+function mdTable(block) {
+  const split = (s) => s.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  const head = split(block[0]);
+  const rows = block.slice(2).map(split);
+  const n = head.length;
+  const tr = (cells) => {
+    const pad = cells.concat([]);
+    while (pad.length < n) pad.push("");
+    return `<tr>${pad.slice(0, n).map((c) => `<td>${inlineMd(c)}</td>`).join("")}</tr>`;
+  };
+  return `<table><thead><tr>${head.map((c) => `<th>${inlineMd(c)}</th>`).join("")}</tr></thead>` +
+    `<tbody>${rows.map(tr).join("")}</tbody></table>`;
 }
 
 function mdToHtml(text) {
@@ -96,18 +136,31 @@ function mdToHtml(text) {
   let inCode = false;
   let codeBuf = [];
   let inList = null;
-  for (const raw of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
     if (raw.trim().startsWith("```")) {
       if (inCode) {
-        out.push(codeBlock(esc(codeBuf.join("\n"))));
+        out.push(codeBlock(highlightCode(codeBuf.join("\n"), codeLang)));
         codeBuf = [];
         inCode = false;
+        codeLang = "";
       } else {
         inCode = true;
+        codeLang = (raw.trim().slice(3) || "").trim().split(/\s+/)[0].toLowerCase();
       }
       continue;
     }
     if (inCode) { codeBuf.push(raw); continue; }
+    if (raw.trim().startsWith("|")) {
+      const block = [raw];
+      let j = i + 1;
+      while (j < lines.length && lines[j].trim().startsWith("|")) { block.push(lines[j]); j++; }
+      if (block.length >= 2 && /-/.test(block[1])) {
+        out.push(mdTable(block));
+        i = j - 1;
+        continue;
+      }
+    }
     if (inList && !/^\s*[-*]\s+/.test(raw) && !/^\s*\d+\.\s+/.test(raw)) {
       out.push(`<${inList}>${listBuf.join("")}</${inList}>`);
       inList = null;
@@ -125,7 +178,7 @@ function mdToHtml(text) {
     if (raw.trim() === "") { out.push(""); continue; }
     out.push(mdLine(raw));
   }
-  if (inCode) out.push(codeBlock(esc(codeBuf.join("\n"))));
+  if (inCode) out.push(codeBlock(highlightCode(codeBuf.join("\n"), codeLang)));
   if (inList) out.push(`<${inList}>${listBuf.join("")}</${inList}>`);
   return out.join("");
 }
@@ -283,6 +336,22 @@ msgs.addEventListener("click", (e) => {
   }
 });
 
+/* ------------------------------------------------ toasts */
+
+function toast(msg, type) {
+  const box = $("#toasts");
+  if (!box) return;
+  const el = document.createElement("div");
+  el.className = "toast" + (type ? " " + type : "");
+  el.textContent = msg;
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => {
+    el.classList.add("out");
+    setTimeout(() => el.remove(), 200);
+  }, 2800);
+}
+
 /* ------------------------------------------- per-chat buffering */
 
 function renderItem(item) {
@@ -384,7 +453,26 @@ function renderBuf(sid) {
   bufFor(sid).items.forEach(renderItem);
   setBusyUI(sid);
   scrollBottom();
+  syncDownBtn();
 }
+
+/* ------------------------------------------------ jump-to-bottom */
+
+const btnDown = $("#btn-down");
+
+function syncDownBtn() {
+  if (!btnDown) return;
+  const nearBottom = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120;
+  btnDown.classList.toggle("hidden", autoscrollBox.checked && nearBottom);
+}
+
+msgs.addEventListener("scroll", syncDownBtn, { passive: true });
+
+btnDown.addEventListener("click", () => {
+  autoscrollBox.checked = true;
+  msgs.scrollTop = msgs.scrollHeight;
+  syncDownBtn();
+});
 
 let curMsg = null;
 let typingEl = null;
@@ -448,47 +536,92 @@ function finishBubble() { curMsg = null; }
 
 /* ---------------------------------------------------------- sessions */
 
+function groupLabel(iso) {
+  const d = iso ? iso.slice(0, 10) : "";
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  if (!d) return "Ранее";
+  if (d === today) return "Сегодня";
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  const yest = `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}`;
+  if (d === yest) return "Вчера";
+  const mon = new Date(now);
+  mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));  // Monday
+  const week = `${mon.getFullYear()}-${pad(mon.getMonth() + 1)}-${pad(mon.getDate())}`;
+  return d >= week ? "На этой неделе" : "Ранее";
+}
+
+function sessionItem(s) {
+  const wrap = document.createElement("div");
+  wrap.className = "session" + (s.current ? " current" : "");
+  wrap.innerHTML =
+    `<div class="s-row">
+       <div class="s-cols">
+         <div class="s-name">${esc(s.title)}</div>
+         <div class="s-time">${esc(s.when)} · ${s.count} сообщ.</div>
+       </div>
+       <div class="s-btns">
+         <button class="s-rename" title="переименовать">✎</button>
+         <button class="s-del" title="удалить этот чат">✕</button>
+       </div>
+     </div>`;
+  wrap.addEventListener("click", (e) => {
+    if (e.target.closest(".s-del") || e.target.closest(".s-rename")) return;
+    if (s.id === state.session) return;
+    openSession(s.id);
+  });
+  wrap.querySelector(".s-rename").addEventListener("click", async () => {
+    const title = prompt("Название чата:", s.title);
+    if (!title) return;
+    await post("/api/session", { action: "rename", sid: s.id, title });
+  });
+  wrap.querySelector(".s-del").addEventListener("click", async () => {
+    if (!confirm(`Удалить чат «${s.id}» (${s.count} сообщений)? Это действие необратимо.`)) return;
+    await post("/api/session", { action: "delete", sid: s.id });
+    delete chatBuf[s.id];
+    if (s.id === state.session) {
+      msgs.innerHTML = "";
+      curMsg = typingEl = null;
+      state.started = false;
+      $("#home").classList.remove("hidden");
+    }
+  });
+  return wrap;
+}
+
 function renderSessions() {
   const list = $("#session-list");
   list.innerHTML = "";
+  const q = ($("#session-filter") ? $("#session-filter").value : "").trim().toLowerCase();
+  const match = (s) => !q || s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q);
+  const groups = {};
   (state.sessions || []).forEach((s) => {
-    const wrap = document.createElement("div");
-    wrap.className = "session" + (s.current ? " current" : "");
-    wrap.innerHTML =
-      `<div class="s-row">
-         <div class="s-cols">
-           <div class="s-name">${esc(s.title)}</div>
-           <div class="s-time">${esc(s.when)} · ${s.count} сообщ.</div>
-         </div>
-         <div class="s-btns">
-           <button class="s-rename" title="переименовать">✎</button>
-           <button class="s-del" title="удалить этот чат">✕</button>
-         </div>
-       </div>`;
-    wrap.addEventListener("click", (e) => {
-      if (e.target.closest(".s-del") || e.target.closest(".s-rename")) return;
-      if (s.id === state.session) return;
-      openSession(s.id);
-    });
-    wrap.querySelector(".s-rename").addEventListener("click", async () => {
-      const title = prompt("Название чата:", s.title);
-      if (!title) return;
-      await post("/api/session", { action: "rename", sid: s.id, title });
-    });
-    wrap.querySelector(".s-del").addEventListener("click", async () => {
-      if (!confirm(`Удалить чат «${s.id}» (${s.count} сообщений)? Это действие необратимо.`)) return;
-      await post("/api/session", { action: "delete", sid: s.id });
-      delete chatBuf[s.id];
-      if (s.id === state.session) {
-        msgs.innerHTML = "";
-        curMsg = typingEl = null;
-        state.started = false;
-        $("#home").classList.remove("hidden");
-      }
-    });
-    list.appendChild(wrap);
+    if (!match(s)) return;
+    const g = groupLabel(s.last_at);
+    (groups[g] = groups[g] || []).push(s);
   });
+  ["Сегодня", "Вчера", "На этой неделе", "Ранее"].forEach((g) => {
+    const items = groups[g];
+    if (!items || !items.length) return;
+    const h = document.createElement("div");
+    h.className = "sess-group";
+    h.textContent = g;
+    list.appendChild(h);
+    items.forEach((s) => list.appendChild(sessionItem(s)));
+  });
+  if (!list.children.length) {
+    const e = document.createElement("div");
+    e.className = "empty-hint";
+    e.textContent = q ? "ничего не найдено" : "чатов ещё нет";
+    list.appendChild(e);
+  }
   renderHomeSessions();
+}
+
+if ($("#session-filter")) {
+  $("#session-filter").addEventListener("input", debounce(renderSessions, 150));
 }
 
 function renderHomeSessions() {
@@ -680,6 +813,7 @@ $("#btn-key-save").addEventListener("click", async () => {
     $("#set-key").value = "";
     state.model = { ...state.model, ...r };
     renderHomeTips(true);
+    toast("Ключ сохранён — GORD готов к работе", "ok");
   } else {
     $("#key-status").textContent = (r && r.text) || (r && r.error) || "ошибка";
   }
@@ -705,7 +839,7 @@ async function startModelCheck() {
 function renderModelChips() {
   const m = state.model;
   if (!m) return;
-  $("#model-chip").textContent = `⚙ ${m.model}`;
+  $("#model-chip").textContent = m.model;
   $("#model-chip").classList.add("primary");
   $("#quick-model").value = m.model;
 }
@@ -719,6 +853,7 @@ async function applyModel(provider, model, small) {
                     env_path: r.env_path, home: r.home, pinned: r.pinned,
                     providers: r.providers, catalog: r.catalog };
     renderModelChips();
+    toast(`Модель применена: ${r.model}`, "ok");
   }
   const txt = (r && r.text) || "ошибка";
   $("#model-status").textContent = txt;
@@ -773,7 +908,8 @@ function renderTasks(tasks) {
   const box = $("#tasks-list");
   box.innerHTML = "";
   if (!tasks.length) {
-    box.innerHTML = '<div class="empty-hint">Задач нет. Попроси GORD сделать что-то большое — он сам распишет план.</div>';
+    box.innerHTML = emptyState("tasks", "Задач нет",
+      "Попроси GORD сделать что-то большое — он сам распишет план на шаги и будет отмечать прогресс.");
     return;
   }
   tasks.forEach((t) => {
@@ -816,6 +952,7 @@ $("#btn-task-add").addEventListener("click", async () => {
   $("#task-title").value = "";
   $("#tasks-status").textContent = (r && r.text) || "ошибка";
   loadTasks();
+  if (r && r.ok) toast("Задача добавлена", "ok");
 });
 $("#task-title").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btn-task-add").click(); });
 
@@ -871,6 +1008,19 @@ document.addEventListener("DOMContentLoaded", () => {
   refreshTasksMini();
 });
 
+const EMPTY_ICONS = {
+  search: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  tasks: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+  agents: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>',
+  skills: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+};
+
+function emptyState(icon, title, sub) {
+  return `<div class="empty-state">${EMPTY_ICONS[icon] || EMPTY_ICONS.tasks}` +
+    `<div class="es-title">${esc(title)}</div>` +
+    (sub ? `<div class="es-sub">${esc(sub)}</div>` : "") + `</div>`;
+}
+
 /* ---------------------------------------------------------- search */
 
 $("#btn-search").addEventListener("click", doSearch);
@@ -888,13 +1038,17 @@ async function doSearch() {
   const q = $("#search-input").value.trim();
   const out = $("#search-results");
   if (!q) { out.innerHTML = ""; return; }
-  out.innerHTML = '<div class="empty-hint">ищу…</div>';
+  out.innerHTML = '<div class="empty-state" style="padding:18px"><div class="es-sub">ищу…</div></div>';
   try {
     const r = await fetch("/api/search?q=" + encodeURIComponent(q));
     const data = await r.json();
     const res = data.results || [];
     out.innerHTML = "";
-    if (!res.length) { out.innerHTML = '<div class="empty-hint">ничего не нашлось</div>'; return; }
+    if (!res.length) {
+      out.innerHTML = emptyState("search", "Ничего не нашлось",
+        `По «${q}» нет результатов ни в чатах GORD, ни в архиве opencode. Попробуй короче или иначе.`);
+      return;
+    }
     res.forEach((hit) => {
       const div = document.createElement("div");
       div.className = "result";
@@ -955,6 +1109,7 @@ $("#btn-memory-save").addEventListener("click", async () => {
   $("#memory-status").textContent = (r && r.text) || "ошибка";
   $("#memory-note").value = "";
   loadMemory();
+  if (r && r.ok) toast("Файл памяти дополнен", "ok");
 });
 
 /* ---------------------------------------------------------- skills */
@@ -965,6 +1120,11 @@ async function loadSkills() {
     const data = await r.json();
     const box = $("#skill-list");
     box.innerHTML = "";
+    if (!(data.skills || []).length) {
+      box.innerHTML = emptyState("skills", "Скиллов пока нет",
+        "Скиллы — процедурная память GORD в skills/<имя>/SKILL.md. Добавишь — появятся здесь.");
+      return;
+    }
     (data.skills || []).forEach((s) => {
       const card = document.createElement("button");
       card.className = "skill-card";
@@ -1025,8 +1185,8 @@ function renderAgents() {
   const box = $("#agent-cards");
   box.innerHTML = "";
   if (!state.agents.length) {
-    box.innerHTML = '<div class="empty-hint">Нет зарегистрированных агентов.' +
-      ' Добавь их в <code>.waku/aggregators.json</code> — и они появятся здесь.</div>';
+    box.innerHTML = emptyState("agents", "Нет зарегистрированных агентов",
+      "Добавь процессы в .waku/aggregators.json — и они появятся здесь со статусами и кнопками.");
     return;
   }
   state.agents.forEach((a) => {
@@ -1045,8 +1205,11 @@ function renderAgents() {
          <button class="btn" data-action="stop">Остановить</button>
        </div>`;
     card.querySelectorAll("button").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        post("/api/agent", { action: btn.dataset.action, name: a.name }));
+      btn.addEventListener("click", async () => {
+        const r = await post("/api/agent", { action: btn.dataset.action, name: a.name });
+        toast(`Агент ${a.name}: ${btn.dataset.action === "start" ? "запущен" : "остановлен"}`,
+          r && r.ok ? "ok" : "err");
+      });
     });
     box.appendChild(card);
   });
@@ -1061,6 +1224,7 @@ $("#op-cards").addEventListener("click", (e) => {
     op: btn.dataset.op,
     goal: $("#goal-input") ? $("#goal-input").value : "",
   });
+  toast("Операция запущена — вывод появится ниже");
 });
 
 function opLine(line) {
@@ -1321,10 +1485,29 @@ async function loadState() {
     const cur = (state.sessions || []).find((x) => x.current);
     $("#session-label").textContent = "чат: " + (cur && cur.title ? cur.title : s.session);
     if (s.model) {
-      $("#model-chip").textContent = "⚙ " + s.model;
+      $("#model-chip").textContent = s.model;
       $("#model-chip").classList.add("primary");
     }
   } catch (_) {}
+}
+
+/* ------------------------------------------------ sidebar status (footer) */
+
+async function refreshSidebarStatus() {
+  const dot = $("#st-dot");
+  const txt = $("#st-text");
+  if (!dot || !txt) return;
+  try {
+    const r = await fetch("/api/health");
+    const h = await r.json();
+    const ok = !!(h.db && h.key_set);
+    dot.classList.toggle("alive", ok);
+    dot.classList.toggle("down", !ok);
+    txt.textContent = `${h.model || "модель не задана"} · ${Math.floor((h.uptime_s || 0) / 60)} мин`;
+  } catch (_) {
+    dot.classList.remove("alive", "down");
+    txt.textContent = "сервер недоступен";
+  }
 }
 
 loadState();
@@ -1332,8 +1515,10 @@ loadModelInfo();
 loadUsage();
 refreshAgents();
 connectSSE();
+refreshSidebarStatus();
 // agents get live updates via SSE ('agent' events); this interval is only a
 // reconnect safety net — every 3s it hammered /api/agents + network probes
 setInterval(refreshAgents, 30000);
 setInterval(loadUsage, 60000);
+setInterval(refreshSidebarStatus, 30000);
 $("#input").focus();

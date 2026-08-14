@@ -217,3 +217,32 @@ def test_silence_timeout_is_clamped_and_overridable(monkeypatch):
     assert server._silence_timeout() == 240.0  # garbage -> default
     monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "500")
     assert server._silence_timeout() == 500.0
+
+
+def test_sessions_payload_carries_last_at(monkeypatch):
+    """The sidebar groups sessions by date (Сегодня/Вчера/…); the grouping is
+    done on the client from `last_at`, so the payload must keep the raw
+    timestamp alongside the human-readable `when`."""
+    class FakeSession:
+        def __init__(self, sid, last_at):
+            self.session_id = sid
+            self.last_at = last_at
+
+    server._waku = type("W", (), {"memory": type("M", (), {
+        "list_sessions": staticmethod(lambda: [
+            {"id": "a", "title": "first", "messages": 3,
+             "started_at": "2026-08-13 10:00:00", "last_at": "2026-08-14 12:00:00"},
+            {"id": "b", "title": "(empty)", "messages": 1,
+             "started_at": "2026-08-11 09:00:00", "last_at": "2026-08-12 08:30:00"},
+        ]),
+    })(),
+        "session": type("S", (), {"session_id": "a"})()})()
+    monkeypatch.setattr(server, "_titles", lambda: {})
+    monkeypatch.setattr(server, "_short_title", lambda s: s)
+
+    out = server._sessions_payload()
+    assert out[0]["last_at"] == "2026-08-14 12:00:00"
+    assert out[0]["when"]   # human-readable label still present
+    assert out[1]["last_at"] == "2026-08-12 08:30:00"
+    assert out[0]["current"] is True
+    assert out[1]["current"] is False

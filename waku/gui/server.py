@@ -152,7 +152,8 @@ def _sessions_payload() -> list[dict]:
         sid = s["id"]
         title = titles.get(sid) or _short_title(s["title"] if s["title"] != "(empty)" else sid)
         out.append({"id": sid, "title": title, "when": _fmt_when(s["last_at"] or "", now),
-                    "count": s["messages"], "current": sid == _waku.session.session_id})
+                    "count": s["messages"], "current": sid == _waku.session.session_id,
+                    "last_at": s["last_at"] or ""})
     return out
 
 
