@@ -217,7 +217,10 @@ def _run_turn(sid: str, user: str) -> None:
             raise StopTurn()
         if kind == "text":
             reply_parts.append(ev.get("delta", ""))
-            push("text", sid=sid, delta=ev.get("delta", ""), full="".join(reply_parts))
+            # NOT pushed to the chat: the model writes interim drafts (plan /
+            # status paragraphs) between tools, and gluing them into one live
+            # bubble produced the "wall of duplicated mess" the user kept
+            # reporting. The chat receives ONE final reply when the turn ends.
         elif kind == "tool":
             push("tool", sid=sid, **_render_tool(ev))
         elif kind == "gate":
@@ -240,8 +243,7 @@ def _run_turn(sid: str, user: str) -> None:
     except Exception as exc:  # BLE001: surface as text, keep the window alive
         push("error", sid=sid, error=str(exc))
     else:
-        if not reply_parts:
-            push("text", sid=sid, delta=result.reply, full=result.reply)
+        push("text", sid=sid, delta=result.reply, full=result.reply)
         push("done", sid=sid)
     finally:
         ev_stop.clear()
