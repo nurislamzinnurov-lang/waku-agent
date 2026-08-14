@@ -64,6 +64,9 @@ class Tracer:
         self._otel_tracer = self._init_otel(settings)
         self._span_ctx = None
         self._trace_encoding_checked = False
+        self._fh = None  # kept open: a turn emits ~6-15 records, each opening
+        # the file again was disk I/O on the hot path of every single turn
+        self._usage_fh = None  # same idea for the spend ledger
 
     def _init_otel(self, settings: Settings):
         if not settings.otel_endpoint:
@@ -97,8 +100,10 @@ class Tracer:
                     pass
             self._trace_encoding_checked = True
         record["ts"] = _now()
-        with self.path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        if self._fh is None:
+            self._fh = self.path.open("a", encoding="utf-8")
+        self._fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        self._fh.flush()  # keep the trace readable even if the process dies
 
     def _record_usage(self, event: dict) -> None:
         """Append one LLM call's token usage to a PERMANENT ledger (usage.jsonl).
@@ -115,8 +120,10 @@ class Tracer:
                   "provider": self.settings.provider,
                   "model": self.settings.model or "", "kind": "loop",
                   "in": usage.get("in", 0), "out": usage.get("out", 0)}
-        with (self.settings.home / "usage.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record) + "\n")
+        if self._usage_fh is None:
+            self._usage_fh = (self.settings.home / "usage.jsonl").open("a", encoding="utf-8")
+        self._usage_fh.write(json.dumps(record) + "\n")
+        self._usage_fh.flush()
 
     # ---- the Observer: called by the loop for every llm/tool/gate/... event
     def event(self, kind: str, event: dict) -> None:

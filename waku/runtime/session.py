@@ -144,8 +144,10 @@ class Session:
         if self.memory is None:
             return
         # only the recent tail of a past conversation goes back into working
-        # memory (respond() also windows it, but don't hold the whole thread)
-        turns = self.settings.history_turns
-        for user_msg, reply in list(self.memory.session_history(session_id))[-turns:]:
+        # memory (respond() also windows it, but don't hold the whole thread);
+        # history_turns + 1 exchanges cover the window with one cheap query
+        # instead of loading the default 200-exchange tail
+        turns = self.settings.history_turns + 1
+        for user_msg, reply in self.memory.session_history(session_id, limit=turns)[-self.settings.history_turns:]:
             self.history.append({"role": "user", "content": user_msg})
             self.history.append({"role": "assistant", "content": reply})

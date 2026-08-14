@@ -79,6 +79,11 @@ CREATE TABLE IF NOT EXISTS chat_log (
 -- rows, so this one index covers history loads, session lists, titles and
 -- per-session counts — the queries that run after every single turn.
 CREATE INDEX IF NOT EXISTS idx_chat_log_session ON chat_log (session_id);
+
+-- Consolidation scans chat_log for unconsolidated rows after every turn; the
+-- (consolidated, id) pair lets it walk only the rows still pending instead of
+-- the whole table as the log grows into the millions of rows.
+CREATE INDEX IF NOT EXISTS idx_chat_log_cons ON chat_log (consolidated, id);
 """
 
 

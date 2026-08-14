@@ -118,15 +118,27 @@ def _fmt_when(ts: str) -> str:
 
 
 _TITLES_FILE = None  # set in start(); persists manual renames
+_titles_cache: dict = {"mtime": 0, "payload": {}}  # read from disk at most once per change
 
 
 def _titles() -> dict:
+    """Manual session renames; cached on (mtime, size) — the sidebar payload
+    is rebuilt after EVERY turn, and re-reading the file each time is disk
+    I/O on the hot path for no reason."""
+    if not _TITLES_FILE or not _TITLES_FILE.exists():
+        return {}
     try:
-        if _TITLES_FILE and _TITLES_FILE.exists():
-            return json.loads(_TITLES_FILE.read_text(encoding="utf-8"))
+        st = _TITLES_FILE.stat()
+        fp = (st.st_mtime, st.st_size)
+        if fp == _titles_cache["mtime"]:
+            return _titles_cache["payload"]
+        data = json.loads(_TITLES_FILE.read_text(encoding="utf-8"))
+    except OSError:
+        return {}
     except Exception:  # BLE001
-        pass
-    return {}
+        return {}
+    _titles_cache.update(mtime=fp, payload=data)
+    return data
 
 
 def _save_titles(titles: dict) -> None:
@@ -443,16 +455,28 @@ def _apply_model(provider: str, model: str, small: str = "") -> str:
     return f"применено: {provider} / {s.model}"
 
 
+_catalog_cache: dict = {"mtime": 0, "size": -1, "data": {}}
+
+
 def _catalog_models(provider: str) -> list[str]:
     """Model ids for a provider: the router's offline catalog first, then the
     user's pinned shortlist. Filtered to LIVE models once a check has run
-    (.waku/models_ok.json). No network here — the picker stays instant."""
+    (.waku/models_ok.json). No network here — the picker stays instant. The
+    catalog file is parsed once per change, not per request."""
     try:
-        cat = json.loads((Path(__file__).parent.parent / "ops" / "router" / "models.json")
-                         .read_text(encoding="utf-8"))
-        ids = list(cat.get(provider, []))
-    except Exception:  # BLE001
-        ids = []
+        st = (_settings.home.parent / "waku" / "ops" / "router" / "models.json").stat()
+        fp = (st.st_mtime, st.st_size)
+    except OSError:
+        return []
+    cat = _catalog_cache["data"] if fp == _catalog_cache["mtime"] else None
+    if cat is None:
+        try:
+            cat = json.loads((Path(__file__).parent.parent / "ops" / "router" / "models.json")
+                             .read_text(encoding="utf-8"))
+        except Exception:  # BLE001
+            cat = {}
+        _catalog_cache.update(mtime=fp, data=cat)
+    ids = list(cat.get(provider, []))
     if not ids:
         from waku.ops import catalog
         ids = [spec.partition(":")[2] for spec in catalog.pinned_specs()
@@ -629,19 +653,49 @@ def _search_gord(q: str, limit: int = 15) -> list[dict]:
              "snippet": str(r["content"] or "")[:400]} for r in rows]
 
 
+_archive_fts_lock = threading.Lock()
+
+
+def _ensure_archive_fts() -> None:
+    """First search on an old import (no FTS index yet) kicks off a one-time
+    background build — ~a minute for a big archive; subsequent searches are
+    substring-instant instead of 100s-of-MB LIKE scans."""
+    if _archive_fts_lock.locked():
+        return
+    with _archive_fts_lock:
+        try:
+            from waku.ops import sessions
+            conn = sessions._open_archive(_settings)
+            try:
+                if sessions._has_fts(conn):
+                    return
+            finally:
+                conn.close()
+            conn = sessions._open_archive(_settings)
+            try:
+                sessions.build_fts(conn)
+            finally:
+                conn.close()
+        except Exception:  # BLE001: search keeps working via the LIKE window
+            pass
+
+
 def _search_archive(q: str, limit: int = 10) -> list[dict]:
-    """Full-text-ish search over the imported opencode archive (opencode.db)."""
+    """Millisecond substring search over the imported opencode archive via the
+    FTS5 trigram index. Before the index exists it runs a bounded LIKE scan
+    and starts the one-time background build."""
     try:
         from waku.ops import sessions
         conn = sessions._open_archive(_settings)
-        rows = conn.execute(
-            "SELECT DISTINCT m.session_id, s.time_created FROM message m "
-            "JOIN session s ON s.id = m.session_id "
-            "WHERE m.id IN (SELECT message_id FROM part WHERE data LIKE ?) "
-            "ORDER BY s.time_created DESC LIMIT ?", (f"%{q}%", limit)).fetchall()
-        conn.close()
+        try:
+            rows = sessions._archive_search(conn, q, limit=limit)
+            has_fts = sessions._has_fts(conn)
+        finally:
+            conn.close()
     except Exception:  # BLE001
         return []
+    if len(q) >= 3 and not has_fts:
+        threading.Thread(target=_ensure_archive_fts, daemon=True).start()
     return [{"source": "opencode", "sid": r["session_id"],
              "when": _fmt_when_ts(r["time_created"]) if r["time_created"] else "",
              "snippet": ""} for r in rows]
@@ -767,23 +821,25 @@ def _tasks_action(body: dict) -> str:
         return f"задача #{tid} удалена"
     return "unknown action (add|set|del)"
 
-_usage_cache: dict = {"mtime": 0, "size": -1, "payload": None}
+_usage_cache: dict = {"mtime": 0, "size": -1, "day": "", "payload": None}
 
 
 def _usage_payload() -> dict:
     """Token totals from usage.jsonl — CACHED per file change. The GUI calls
     this after every turn and on a timer; re-parsing the whole ledger on each
-    call would make long sessions crawl. (mtime, size) fingerprint: a file
-    that hasn't grown since the last parse is served from memory."""
+    call would make long sessions crawl. (mtime, size, day) fingerprint: a
+    file that hasn't grown since the last parse is served from memory, and a
+    day rollover (midnight, no new rows yet) can't serve stale 'today' sums."""
     p = _settings.home / "usage.jsonl"
     try:
         st = p.stat()
     except OSError:
         return {"rows": 0, "in": 0, "out": 0, "today_in": 0, "today_out": 0}
-    if (_usage_cache["mtime"], _usage_cache["size"]) == (st.st_mtime, st.st_size):
+    today = datetime.now().strftime("%Y-%m-%d")
+    if (_usage_cache["mtime"], _usage_cache["size"], _usage_cache["day"]) \
+            == (st.st_mtime, st.st_size, today):
         return _usage_cache["payload"]
     total_in = total_out = rows = today_in = today_out = 0
-    today = datetime.now().strftime("%Y-%m-%d")
     try:
         for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -803,7 +859,7 @@ def _usage_payload() -> dict:
         pass
     payload = {"rows": rows, "in": total_in, "out": total_out,
                "today_in": today_in, "today_out": today_out}
-    _usage_cache.update(mtime=st.st_mtime, size=st.st_size, payload=payload)
+    _usage_cache.update(mtime=st.st_mtime, size=st.st_size, day=today, payload=payload)
     return payload
 
 

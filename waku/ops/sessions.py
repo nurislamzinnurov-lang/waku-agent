@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import sys
 from datetime import UTC, datetime
@@ -36,16 +37,49 @@ def _open_archive(settings) -> sqlite3.Connection:
 
 
 def import_archive(settings, source: str = "") -> tuple[int, int]:
+    """Mirror opencode.db into .waku/opencode.db — but only the tables the
+    archive UI actually reads (session, message, part). The live database
+    carries a giant `event` table (raw SSE dumps, ~950MB in practice) that
+    nothing here queries; copying it makes the import slow and the archive
+    file enormous for no payoff. On top of that we build an FTS5 trigram
+    index over part.data, so GUI/CLI search is millisecond-substring instead
+    of a LIKE scan over the whole payload column."""
     source = source or DEFAULT_SOURCE
     src = Path(source)
     if not src.exists():
         raise SystemExit(f"opencode.db не найден: {src}")
     dst = settings.home / "opencode.db"
     dst_tmp = settings.home / "opencode.db.tmp"
+    if dst_tmp.exists():
+        dst_tmp.unlink()
     src_conn = sqlite3.connect(str(src))
     dst_conn = sqlite3.connect(str(dst_tmp))
-    with dst_conn:
-        src_conn.backup(dst_conn)
+    dst_conn.execute(f"ATTACH DATABASE ? AS src", (str(src),))
+    try:
+        with dst_conn:
+            for table, cols in (("session", "id,title,model,time_created,time_updated"),
+                                ("message", "id,session_id,time_created,time_updated,data"),
+                                ("part", "id,message_id,session_id,time_created,time_updated,data")):
+                dst_conn.execute(f"CREATE TABLE {table} AS SELECT {cols} FROM {table} WHERE 1=0")
+                dst_conn.execute(
+                    f"INSERT INTO {table} SELECT {cols} FROM src.{table}")
+            dst_conn.execute("CREATE INDEX idx_message_session ON message (session_id)")
+            dst_conn.execute("CREATE INDEX idx_part_message ON part (message_id)")
+            dst_conn.execute(
+                "CREATE VIRTUAL TABLE parts_fts USING fts5(message_id UNINDEXED, data, "
+                "tokenize='trigram')")
+            # NUL bytes exist inside opencode's payload rows; the trigram
+            # tokenizer refuses embedded NULs, so strip them while indexing
+            # (they carry no searchable meaning).
+            dst_conn.execute(
+                "INSERT INTO parts_fts(message_id, data) "
+                "SELECT message_id, replace(data, char(0), ' ') FROM part")
+    except Exception:
+        dst_conn.close()
+        src_conn.close()
+        if dst_tmp.exists():
+            dst_tmp.unlink()
+        raise
     dst_conn.close()
     src_conn.close()
     dst_tmp.replace(dst)
@@ -127,17 +161,81 @@ def show_session(settings, session_id: str, limit: int = 200) -> None:
     conn.close()
 
 
-def search_sessions(settings, text: str, after: str = "") -> None:
-    conn = _open_archive(settings)
-    q = ("SELECT DISTINCT m.session_id, s.time_created FROM message m "
-         "JOIN session s ON s.id = m.session_id "
-         "WHERE m.id IN (SELECT message_id FROM part WHERE data LIKE ?)"
+def _trigram_query(q: str) -> str:
+    """Sanitize a raw user query into a trigram-safe FTS match string: keep
+    letters/digits only, so FTS operators (", *, AND... ) can't hijack it."""
+    cleaned = " ".join(re.findall(r"\w+", q, flags=re.UNICODE)) or q
+    return cleaned[:60]
+
+
+def _has_fts(conn: sqlite3.Connection) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='parts_fts'"
+    ).fetchone() is not None
+
+
+def build_fts(conn: sqlite3.Connection) -> None:
+    """One-time FTS5 trigram index over part.data (substring, case-insensitive
+    search — LIKE semantics at millisecond cost). Old archives imported before
+    this existed get it lazily on first search; import_archive builds it too.
+    NUL bytes (present in opencode payloads) are stripped: the trigram
+    tokenizer refuses embedded NULs and they carry no searchable meaning."""
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=10000")
+        conn.execute("CREATE VIRTUAL TABLE parts_fts USING fts5("
+                     "message_id UNINDEXED, data, tokenize='trigram')")
+        conn.execute("INSERT INTO parts_fts(message_id, data) "
+                     "SELECT message_id, replace(data, char(0), ' ') FROM part")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # already exists / concurrent build — fine
+
+
+def _archive_search(conn: sqlite3.Connection, text: str, after: str = "",
+                    limit: int = 30) -> list[sqlite3.Row]:
+    """Search sessions whose messages contain `text`. FTS5 trigram when the
+    archive has the index (word/query >= 3 chars); otherwise falls back to a
+    LIKE scan bounded to the most recent parts — a bare LIKE over the whole
+    payload column (100s of MB) stalls every search."""
+    if len(text) >= 3 and _has_fts(conn):
+        q = ("SELECT DISTINCT m.session_id, s.time_created FROM message m "
+             "JOIN session s ON s.id = m.session_id "
+             "WHERE m.id IN (SELECT message_id FROM parts_fts WHERE parts_fts MATCH ?)"
+             + (" AND m.time_created >= ?" if after else "")
+             + " ORDER BY s.time_created DESC LIMIT ?")
+        params = [_trigram_query(text)]
+        if after:
+            params.append(int(datetime.strptime(after, "%Y-%m-%d").timestamp() * 1000))
+        params.append(limit)
+        return list(conn.execute(q, params)) or []
+    like = f"%{text}%"
+    q = (f"SELECT DISTINCT m.session_id, s.time_created FROM message m "
+         f"JOIN session s ON s.id = m.session_id "
+         f"WHERE m.id IN (SELECT message_id FROM part WHERE time_updated >= "
+         f"COALESCE((SELECT time_updated FROM part ORDER BY time_updated DESC "
+         f"LIMIT 1 OFFSET 40000), 0) AND data LIKE ?)"
          + (" AND m.time_created >= ?" if after else "")
-         + " ORDER BY s.time_created DESC LIMIT 30")
-    params = [f"%{text}%"]
+         + " ORDER BY s.time_created DESC LIMIT ?")
+    params = [like]
     if after:
         params.append(int(datetime.strptime(after, "%Y-%m-%d").timestamp() * 1000))
-    rows = conn.execute(q, params).fetchall()
+    params.append(limit)
+    try:
+        return list(conn.execute(q, params))
+    except sqlite3.OperationalError:
+        return []
+
+
+def search_sessions(settings, text: str, after: str = "") -> None:
+    conn = _open_archive(settings)
+    try:
+        if not _has_fts(conn) and len(text) >= 3:
+            print("(первый поиск: строю полнотекстовый индекс… это один раз)")
+            build_fts(conn)
+    except Exception:
+        pass
+    rows = _archive_search(conn, text, after)
     conn.close()
     if not rows:
         print(f"по запросу '{text}' ничего не найдено")
@@ -149,12 +247,16 @@ def search_sessions(settings, text: str, after: str = "") -> None:
 
 def main() -> None:
     args = sys.argv[1:]
+    if args and args[0] == "sessions":
+        # invoked through `waku sessions ...` — drop the subcommand prefix so
+        # the same CLI works from the console, uv run and python -m waku
+        args = args[1:]
     settings = load_settings()
     cmd = args[0] if args else "list"
     rest = args[1:]
     if cmd == "import":
         n, p = import_archive(settings, rest[0] if rest else "")
-        print(f"импортировано: {n} сессий, {p} частей сообщений → .waku/opencode.db")
+        print(f"импортировано: {n} сессий, {p} частей сообщений в .waku/opencode.db")
     elif cmd == "list":
         after = ""
         limit = 50

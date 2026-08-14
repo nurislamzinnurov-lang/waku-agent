@@ -55,7 +55,23 @@ class Memory:
         return SqliteEpisodeStore(conn)
 
     # ---- retrieval (gated — see retrieval_gate.py for why)
+    def _memory_nonempty(self) -> bool:
+        """Fast path: with an EMPTY memory store the gate LLM call is pure
+        waste — it would decide "retrieve", search, and find nothing. Guarded
+        to the local sqlite stores; remote stores (opt-in) keep the gate as-is."""
+        if self.settings.semantic_store != "sqlite" \
+                or self.settings.episodic_store != "sqlite":
+            return True
+        try:
+            if self.conn.execute("SELECT 1 FROM facts LIMIT 1").fetchone():
+                return True
+            return self.conn.execute("SELECT 1 FROM episodes LIMIT 1").fetchone() is not None
+        except Exception:  # BLE001: on any store hiccup, behave as before
+            return True
+
     def gated_retrieve(self, message: str, notify=None) -> str:
+        if not self._memory_nonempty():
+            return ""
         retrieve, query, reason = retrieval_gate.should_retrieve(
             self.client, self.settings.small_model, message
         )

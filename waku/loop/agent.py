@@ -70,27 +70,39 @@ def run_loop(
     can_stream = stream and hasattr(client.messages, "stream")
     ctx_limit = int(os.getenv("WAKU_LOOP_CTX_LIMIT", "90000"))
     last_seen: dict[str, Any] | None = None
+    # The tool schema list is identical on every iteration — build it once
+    # instead of re-serializing the whole registry per LLM call.
+    tool_schemas = tools.schemas()
+    # Cached character total of all messages: maintained incrementally by the
+    # two append sites and _squeeze, so the context estimate is O(1) instead
+    # of re-stringifying the whole working memory every iteration (which
+    # re-scans 100k+ chars on every tool step of a long loop).
+    total_chars = 0
 
     def _est_tokens() -> int:
         # cheap proxy: 4 chars ~ 1 token; good enough to keep the context
         # from blowing past the model's window mid-tool-loop. str() is used
         # instead of json.dumps: message content carries SDK objects that are
         # not JSON-serializable.
-        return sum(len(str(m)) for m in messages) // 4
+        return total_chars // 4
 
     def _squeeze() -> None:
         # Tool results of earlier iterations are already seen by the model;
         # once we approach the context limit, compress the OLDEST results so
-        # later iterations still fit in the window.
+        # later iterations still fit in the window. Each compression updates
+        # the cached length O(1) — no full re-scan per squeezed message.
+        nonlocal total_chars
         while _est_tokens() > ctx_limit:
             compressed = False
             for m in messages[1:][::-1]:
                 content = m.get("content")
                 if isinstance(content, list) and content and isinstance(content[0], dict) \
                         and content[0].get("type") == "tool_result":
+                    before = len(str(m))
                     m["content"] = [{"type": "tool_result",
                                      "tool_use_id": content[0].get("tool_use_id", ""),
                                      "content": "[результат тула сжат: детали в трейсе]"}]
+                    total_chars -= before - len(str(m))
                     compressed = True
                     break
             if not compressed:
@@ -102,14 +114,14 @@ def run_loop(
             if can_stream:
                 with client.messages.stream(
                     model=model, system=system, messages=messages,
-                    tools=tools.schemas(), max_tokens=max_tokens,
+                    tools=tool_schemas, max_tokens=max_tokens,
                 ) as s:
                     for delta in s.text_stream:
                         notify("text", {"delta": delta})
                     return s.get_final_message()
             return client.messages.create(
                 model=model, system=system, messages=messages,
-                tools=tools.schemas(), max_tokens=max_tokens,
+                tools=tool_schemas, max_tokens=max_tokens,
             )
 
     for iteration in range(1, max_iterations + 1):
@@ -143,6 +155,7 @@ def run_loop(
 
         # the assistant's turn (text and/or tool requests) joins working memory
         messages.append({"role": "assistant", "content": response.content})
+        total_chars += len(str(messages[-1]))
 
         tool_uses = [b for b in response.content if b.type == "tool_use"]
 
@@ -164,6 +177,7 @@ def run_loop(
                 {"type": "tool_result", "tool_use_id": call.id, "content": output}
             )
         messages.append({"role": "user", "content": tool_results})
+        total_chars += len(str(messages[-1]))
 
         # ---- anti-spin: the same call twice in a row means the model is
         # going in circles (a tool that silently returns nothing); stop the
