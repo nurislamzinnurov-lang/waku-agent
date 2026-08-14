@@ -112,11 +112,45 @@ def _fmt_when(ts: str) -> str:
     return dt.strftime("%d.%m %H:%M")
 
 
+_TITLES_FILE = None  # set in start(); persists manual renames
+
+
+def _titles() -> dict:
+    try:
+        if _TITLES_FILE and _TITLES_FILE.exists():
+            return json.loads(_TITLES_FILE.read_text(encoding="utf-8"))
+    except Exception:  # BLE001
+        pass
+    return {}
+
+
+def _save_titles(titles: dict) -> None:
+    try:
+        if _TITLES_FILE:
+            _TITLES_FILE.parent.mkdir(parents=True, exist_ok=True)
+            _TITLES_FILE.write_text(json.dumps(titles, ensure_ascii=False, indent=2),
+                                    encoding="utf-8")
+    except Exception:  # BLE001
+        pass
+
+
+def _short_title(text: str, limit: int = 48) -> str:
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    i = cut.rfind(" ")
+    return (cut[:i] if i > limit // 2 else cut) + "…"
+
+
 def _sessions_payload() -> list[dict]:
+    titles = _titles()
     out = []
-    for sid, last, n in _session_rows():
-        out.append({"id": sid, "when": _fmt_when(last), "count": n,
-                    "current": sid == _waku.session.session_id})
+    for s in _waku.memory.list_sessions()[:40]:
+        sid = s["id"]
+        title = titles.get(sid) or _short_title(s["title"] if s["title"] != "(empty)" else sid)
+        out.append({"id": sid, "title": title, "when": _fmt_when(s["last_at"] or ""),
+                    "count": s["messages"], "current": sid == _waku.session.session_id})
     return out
 
 
@@ -186,12 +220,15 @@ def _run_turn(sid: str, user: str) -> None:
         elif kind == "tool":
             push("tool", sid=sid, **_render_tool(ev))
         elif kind == "gate":
-            push("gate", sid=sid, decision=ev.get("decision", ""),
-                 reason=ev.get("reason", ""))
+            pass  # gate decisions stay in traces; they are noise in the chat
         elif kind == "consolidation":
             push("consolidation", sid=sid, new_facts=ev.get("new_facts", 0))
         elif kind == "stream_fallback":
-            push("stream_fallback", sid=sid, error=ev.get("error", ""))
+            # the partial streamed text must not stay in the chat: the retry
+            # returns the FULL answer, so clear what was shown so far and let
+            # the new stream replace it (no doubled messages)
+            reply_parts.clear()
+            push("reset", sid=sid, error=ev.get("error", ""))
 
     try:
         view = _view_for(sid)
@@ -986,11 +1023,25 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:  # BLE001
                     self._json({"ok": False, "error": str(exc)})
                     return
+                titles = _titles()
+                if sid in titles:
+                    titles.pop(sid, None)
+                    _save_titles(titles)
                 _drop_view(sid)
                 if sid == _waku.session.session_id:
                     with _lock:
                         _waku.session.start_new("default")
                     push("session_changed", sid="default")
+                push("sessions", sessions=_sessions_payload())
+            elif action == "rename":
+                sid = body.get("sid") or ""
+                title = _short_title(body.get("title") or "", 48)
+                if not sid or not title:
+                    self._json({"ok": False, "error": "need sid + title"})
+                    return
+                titles = _titles()
+                titles[sid] = title
+                _save_titles(titles)
                 push("sessions", sessions=_sessions_payload())
             else:
                 self._json({"ok": False, "error": "unknown action"})
@@ -1076,9 +1127,10 @@ def start(settings, waku) -> str:
     """Starts the HTTP server on a free port (daemon thread) and returns URL."""
     from waku.ops.aggregators import _load
 
-    global _waku, _settings, _httpd
+    global _waku, _settings, _httpd, _TITLES_FILE
     _waku = waku
     _settings = settings
+    _TITLES_FILE = settings.home / "session_titles.json"
     _agents_data = _load(settings)
     _httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=_httpd.serve_forever, daemon=True).start()

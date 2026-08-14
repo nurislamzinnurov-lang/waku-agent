@@ -267,6 +267,20 @@ function streamDone(sid) {
   b.stream = null;
 }
 
+function streamReset(sid) {
+  // drop the partially streamed reply; the retry re-sends it from scratch
+  const b = bufFor(sid);
+  while (b.items.length && b.items[b.items.length - 1].kind === "stream")
+    b.items.pop();
+  if (isActive(sid)) {
+    const nodes = document.querySelectorAll(".msg.gord");
+    const last = nodes[nodes.length - 1];
+    if (last) last.remove();
+    curMsg = null;
+    finishTyping();
+  }
+}
+
 function renderBuf(sid) {
   msgs.innerHTML = "";
   curMsg = null;
@@ -317,15 +331,23 @@ function renderSessions() {
     wrap.innerHTML =
       `<div class="s-row">
          <div class="s-cols">
-           <div class="s-name">${esc(s.id)}</div>
+           <div class="s-name">${esc(s.title)}</div>
            <div class="s-time">${esc(s.when)} · ${s.count} сообщ.</div>
          </div>
-         <button class="s-del" title="удалить этот чат">✕</button>
+         <div class="s-btns">
+           <button class="s-rename" title="переименовать">✎</button>
+           <button class="s-del" title="удалить этот чат">✕</button>
+         </div>
        </div>`;
     wrap.addEventListener("click", (e) => {
-      if (e.target.closest(".s-del")) return;
+      if (e.target.closest(".s-del") || e.target.closest(".s-rename")) return;
       if (s.id === state.session) return;
       openSession(s.id);
+    });
+    wrap.querySelector(".s-rename").addEventListener("click", async () => {
+      const title = prompt("Название чата:", s.title);
+      if (!title) return;
+      await post("/api/session", { action: "rename", sid: s.id, title });
     });
     wrap.querySelector(".s-del").addEventListener("click", async () => {
       if (!confirm(`Удалить чат «${s.id}» (${s.count} сообщений)? Это действие необратимо.`)) return;
@@ -349,7 +371,7 @@ function renderHomeSessions() {
   (state.sessions || []).slice(0, 8).forEach((s) => {
     const b = document.createElement("button");
     b.className = "home-session";
-    b.innerHTML = `<span class="h-name">${esc(s.id)}</span>` +
+    b.innerHTML = `<span class="h-name">${esc(s.title)}</span>` +
       `<span class="h-time">${esc(s.when)} · ${s.count} сообщ.</span>`;
     b.addEventListener("click", () => {
       openSession(s.id);
@@ -1002,14 +1024,14 @@ function handle(ev) {
       addToolToShell(sid, ev);
       refreshTasksMini(true);
       break;
-    case "gate":
-      addItemTo(sid, { kind: "event", html: `— память · ${esc(ev.decision)}${ev.reason ? " — " + esc(String(ev.reason).slice(0, 120)) : ""}` });
+    case "reset":
+      streamReset(sid);
+      if (isActive(sid)) addEvent("— стрим перезапущен (фолбэк), дописываю ответ…");
       break;
+    case "gate":
+      break;  // noise in the chat; decisions live in traces
     case "consolidation":
       addItemTo(sid, { kind: "event", html: `— память · консолидировано фактов: ${ev.new_facts}` });
-      break;
-    case "stream_fallback":
-      addItemTo(sid, { kind: "event", html: `— фолбэк стрима · ${esc(ev.error)}` });
       break;
     case "done":
       closeShell(sid);
@@ -1091,7 +1113,8 @@ async function loadState() {
     state.busySessions = s.busy_sessions || {};
     renderSessions();
     if (s.session) setBusyUI(s.session);
-    $("#session-label").textContent = "сессия: " + s.session;
+    const cur = (state.sessions || []).find((x) => x.current);
+    $("#session-label").textContent = "чат: " + (cur && cur.title ? cur.title : s.session);
     if (s.model) {
       $("#model-chip").textContent = "⚙ " + s.model;
       $("#model-chip").classList.add("primary");
