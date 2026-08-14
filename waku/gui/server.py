@@ -41,6 +41,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
+import socket
 
 # ---------------------------------------------------------------- state
 
@@ -1123,6 +1124,25 @@ class Handler(BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- lifecycle
 
+def _pick_port() -> int:
+    """Stable default port 64700 (WAKU_GUI_PORT overrides); falls back to a
+    free random port when the default is taken by another instance."""
+    try:
+        port = int(os.getenv("WAKU_GUI_PORT", "64700"))
+    except ValueError:
+        port = 64700
+    if port <= 0:
+        return 0
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", port))
+        s.close()
+        return port
+    except OSError:
+        s.close()
+        return 0
+
+
 def start(settings, waku) -> str:
     """Starts the HTTP server on a free port (daemon thread) and returns URL."""
     from waku.ops.aggregators import _load
@@ -1132,7 +1152,7 @@ def start(settings, waku) -> str:
     _settings = settings
     _TITLES_FILE = settings.home / "session_titles.json"
     _agents_data = _load(settings)
-    _httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    _httpd = ThreadingHTTPServer(("127.0.0.1", _pick_port()), Handler)
     threading.Thread(target=_httpd.serve_forever, daemon=True).start()
     port = _httpd.server_address[1]
     return f"http://127.0.0.1:{port}/"
