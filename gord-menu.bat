@@ -1,33 +1,32 @@
 @echo off
-chcp 65001 >nul
 set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
 
-title GORD - –∞–≥–µ–Ω—Ç, –∫–æ—Ç–æ—Ä—ã–π —É–ª—É—á—à–∞–µ—Ç —Å–µ–±—è
+title GORD - †£•≠‚, ™Æ‚Æ‡Î© „´„ÁË†•‚ ·•°Ô
 
 :menu
 cls
 echo.
 echo  ============================================
-echo    GORD - –∞–≥–µ–Ω—Ç, –∫–æ—Ç–æ—Ä—ã–π —É–ª—É—á—à–∞–µ—Ç —Å–µ–±—è
+echo    GORD - †£•≠‚, ™Æ‚Æ‡Î© „´„ÁË†•‚ ·•°Ô
 echo    (github.com/nurislamzinnurov-lang/GORD)
 echo  ============================================
 echo.
-echo   [1] –ß–∞—Ç —Å –∞–≥–µ–Ω—Ç–æ–º (TUI –≤ —Å—Ç–∏–ª–µ Hermes, DashScope x5 –∫–ª—é—á–µ–π)
-echo   [2] –°–≤–æ–π AI-–∞–≥—Ä–µ–≥–∞—Ç–æ—Ä (–ø–æ—Ä—Ç 8787, OpenAI-—Å–æ–≤–º–µ—Å—Ç–∏–º—ã–π)
-echo   [3] –î–∞—à–±–æ—Ä–¥ waku (–ø–æ—Ä—Ç 7777)
-echo   [4] SELFIMPROVE - –∞–≥–µ–Ω—Ç —É–ª—É—á—à–∞–µ—Ç —Å–≤–æ—é –æ–±–æ–ª–æ—á–∫—É (dry run)
-echo   [5] SELFIMPROVE - –ø–æ–ª–Ω—ã–π —Ü–∏–∫–ª (--apply)
-echo   [6] SELFIMPROVE - –ø–æ–ª–Ω—ã–π —Ü–∏–∫–ª, –ø–∞—Ä–∞–ª–ª–µ–ª—å–Ω—ã–µ –∞–≥–µ–Ω—Ç—ã (--deep)
-echo   [7] –°–µ—Å—Å–∏–∏ opencode (–∏–º–ø–æ—Ä—Ç + —Å–ø–∏—Å–æ–∫)
-echo   [8] –ê–≥—Ä–µ–≥–∞—Ç–æ—Ä—ã (router / HermesOps) - —Å–ø–∏—Å–æ–∫ –∏ –ø—Ä–æ–≤–µ—Ä–∫–∞
-echo   [9] –ú–µ–Ω–µ–¥–∂–µ—Ä –∞–≥—Ä–µ–≥–∞—Ç–æ—Ä–æ–≤: start/stop
-echo   [10] –î–æ–ª–≥–∏–µ —Ü–∏–∫–ª—ã: –ø–æ—Å—Ç–∞–≤–∏—Ç—å —Ü–µ–ª—å (waku goal "...")
-echo   [11] –î–æ–ª–≥–∏–µ —Ü–∏–∫–ª—ã: –ø—Ä–æ–¥–æ–ª–∂–∏—Ç—å –ø—Ä–µ—Ä–≤–∞–Ω–Ω—É—é –∑–∞–¥–∞—á—É (waku resume)
-echo   [12] GORD –æ–∫–Ω–æ (–∑–∞–≤–∏—Å? gord force / gord kill)
-echo   [0] –í—ã—Ö–æ–¥
+echo   [1] ó†‚ · †£•≠‚Æ¨ (TUI ¢ ·‚®´• Hermes, DashScope x5 ™´ÓÁ•©)
+echo   [2] ë¢Æ© AI-†£‡•£†‚Æ‡ (ØÆ‡‚ 8787, OpenAI-·Æ¢¨•·‚®¨Î©)
+echo   [3] Ñ†Ë°Æ‡§ waku (ØÆ‡‚ 7777)
+echo   [4] SELFIMPROVE - †£•≠‚ „´„ÁË†•‚ ·¢ÆÓ Æ°Æ´ÆÁ™„ (dry run)
+echo   [5] SELFIMPROVE - ØÆ´≠Î© Ê®™´ (--apply)
+echo   [6] SELFIMPROVE - ØÆ´≠Î© Ê®™´, Ø†‡†´´•´Ï≠Î• †£•≠‚Î (--deep)
+echo   [7] ë•··®® opencode (®¨ØÆ‡‚ + ·Ø®·Æ™)
+echo   [8] Ä£‡•£†‚Æ‡Î (router / HermesOps) - ·Ø®·Æ™ ® Ø‡Æ¢•‡™†
+echo   [9] å•≠•§¶•‡ †£‡•£†‚Æ‡Æ¢: start/stop
+echo   [10] ÑÆ´£®• Ê®™´Î: ØÆ·‚†¢®‚Ï Ê•´Ï (waku goal "...")
+echo   [11] ÑÆ´£®• Ê®™´Î: Ø‡Æ§Æ´¶®‚Ï Ø‡•‡¢†≠≠„Ó ß†§†Á„ (waku resume)
+echo   [12] GORD Æ™≠Æ (ß†¢®·? gord force / gord kill)
+echo   [0] ÇÎÂÆ§
 echo.
-set /p c=–í—ã–±–æ—Ä: 
+set /p c=ÇÎ°Æ‡: 
 
 if "%c%"=="1" goto chat
 if "%c%"=="2" goto router
@@ -45,45 +44,45 @@ if "%c%"=="0" exit /b
 goto menu
 
 :chat
-echo –ó–∞–ø—É—Å–∫ TUI-—á–∞—Ç–∞... (–∫–æ–º–∞–Ω–¥—ã: /quit /memory /resume /checkpoint /help)
+echo á†Ø„·™ TUI-Á†‚†... (™Æ¨†≠§Î: /quit /memory /resume /checkpoint /help)
 uv run --extra tui waku tui
 goto menu
 
 :router
-start "GORD-—Ä–æ—É—Ç–µ—Ä" cmd /k "chcp 65001 >nul & uv run waku router"
-echo –ê–≥—Ä–µ–≥–∞—Ç–æ—Ä —Å—Ç–∞—Ä—Ç—É–µ—Ç –Ω–∞ http://127.0.0.1:8787/v1 ...
+start "GORD-‡Æ„‚•‡" cmd /k " & uv run waku router"
+echo Ä£‡•£†‚Æ‡ ·‚†‡‚„•‚ ≠† http://127.0.0.1:8787/v1 ...
 timeout /t 6 >nul
 goto menu
 
 :dashboard
-start "GORD-–¥–∞—à–±–æ—Ä–¥" cmd /k "chcp 65001 >nul & uv run waku dashboard"
-echo –î–∞—à–±–æ—Ä–¥ —Å—Ç–∞—Ä—Ç—É–µ—Ç –Ω–∞ http://127.0.0.1:7777 ...
+start "GORD-§†Ë°Æ‡§" cmd /k " & uv run waku dashboard"
+echo Ñ†Ë°Æ‡§ ·‚†‡‚„•‚ ≠† http://127.0.0.1:7777 ...
 timeout /t 4 >nul
 goto menu
 
 :sop1
-echo SELFIMPROVE (dry run) - –∞–≥–µ–Ω—Ç –∏–∑—É—á–∏—Ç —Å–µ–±—è –∏ –≤–µ—Ä–Ω—ë—Ç –ø–ª–∞–Ω —É–ª—É—á—à–µ–Ω–∏–π...
+echo SELFIMPROVE (dry run) - †£•≠‚ ®ß„Á®‚ ·•°Ô ® ¢•‡≠Ò‚ Ø´†≠ „´„ÁË•≠®©...
 call waku.bat selfimprove
 echo.
 pause
 goto menu
 
 :sop2
-echo SELFIMPROVE (apply) - –∞–≥–µ–Ω—Ç –±—É–¥–µ—Ç –ü–†–ê–í–ò–¢–¨ —Å–≤–æ–π –∫–æ–¥. –ù–∞—á–∏–Ω–∞–µ–º...
+echo SELFIMPROVE (apply) - †£•≠‚ °„§•‚ èêÄÇàíú ·¢Æ© ™Æ§. ç†Á®≠†•¨...
 call waku.bat selfimprove --apply
 echo.
 pause
 goto menu
 
 :sop3
-echo SELFIMPROVE (deep) - –ø–∞—Ä–∞–ª–ª–µ–ª—å–Ω—ã–µ –∞–≥–µ–Ω—Ç—ã-–∏—Å–ø–æ–ª–Ω–∏—Ç–µ–ª–∏. –ù–∞—á–∏–Ω–∞–µ–º...
+echo SELFIMPROVE (deep) - Ø†‡†´´•´Ï≠Î• †£•≠‚Î-®·ØÆ´≠®‚•´®. ç†Á®≠†•¨...
 call waku.bat selfimprove --apply --deep
 echo.
 pause
 goto menu
 
 :goal
-set /p gl=–¶–µ–ª—å (–Ω–∞–ø—Ä–∏–º–µ—Ä: —Ä–∞–∑—Ä–∞–±–æ—Ç–∞—Ç—å –ø–ª–∞–Ω –º–æ–¥—É–ª—è X): 
+set /p gl=ñ•´Ï (≠†Ø‡®¨•‡: ‡†ß‡†°Æ‚†‚Ï Ø´†≠ ¨Æ§„´Ô X): 
 if "%gl%"=="" goto menu
 call waku.bat goal %gl%
 echo.
@@ -91,24 +90,24 @@ pause
 goto menu
 
 :resume
-echo –ü—Ä–æ–¥–æ–ª–∂–∞–µ–º –ø—Ä–µ—Ä–≤–∞–Ω–Ω—É—é –∑–∞–¥–∞—á—É –∏–∑ —á–µ–∫–ø–æ–π–Ω—Ç–∞...
+echo è‡Æ§Æ´¶†•¨ Ø‡•‡¢†≠≠„Ó ß†§†Á„ ®ß Á•™ØÆ©≠‚†...
 call waku.bat resume
 echo.
 pause
 goto menu
 
 :gord
-echo [1] –û–±—ã—á–Ω—ã–π –∑–∞–ø—É—Å–∫    [2] Force (—É–±–∏—Ç—å –∑–∞–≤–∏—Å—à–∏–π)    [3] Kill (—É–±–∏—Ç—å –≤—Å–µ)
-set /p gc=–í—ã–±–æ—Ä (1/2/3): 
+echo [1] é°ÎÁ≠Î© ß†Ø„·™    [2] Force („°®‚Ï ß†¢®·Ë®©)    [3] Kill („°®‚Ï ¢·•)
+set /p gc=ÇÎ°Æ‡ (1/2/3): 
 if "%gc%"=="2" call gord.bat force
 if "%gc%"=="3" call gord.bat kill
 if not "%gc%"=="2" if not "%gc%"=="3" call gord.bat
 goto menu
 
 :sessions
-echo [a] –∏–º–ø–æ—Ä—Ç —Å–µ—Å—Å–∏–π opencode
-echo [b] —Å–ø–∏—Å–æ–∫ –∞–≤–≥—É—Å—Ç–æ–≤—Å–∫–∏—Ö —Å–µ—Å—Å–∏–π
-set /p sc=–í—ã–±–æ—Ä (a/b): 
+echo [a] ®¨ØÆ‡‚ ·•··®© opencode
+echo [b] ·Ø®·Æ™ †¢£„·‚Æ¢·™®Â ·•··®©
+set /p sc=ÇÎ°Æ‡ (a/b): 
 if "%sc%"=="a" call waku.bat sessions import
 if "%sc%"=="b" call waku.bat sessions list --after 2026-08-01
 echo.
@@ -124,7 +123,7 @@ goto menu
 :aggmenu
 echo [1] start router    [2] stop router
 echo [3] start hermesops [4] stop hermesops
-set /p ag=–í—ã–±–æ—Ä: 
+set /p ag=ÇÎ°Æ‡: 
 if "%ag%"=="1" call waku.bat aggregator start router
 if "%ag%"=="2" call waku.bat aggregator stop router
 if "%ag%"=="3" call waku.bat aggregator start hermesops

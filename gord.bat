@@ -1,34 +1,33 @@
 @echo off
-chcp 65001 >nul
 set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
 title GORD - agent cockpit
 
 if /i "%~1"=="kill" (
-    echo –£–±–∏–≤–∞—é –≤—Å–µ –∑–∞–≤–∏—Å—à–∏–µ GORD-–ø—Ä–æ—Ü–µ—Å—Å—ã...
+    echo ì°®¢†Ó ¢·• ß†¢®·Ë®• GORD-Ø‡ÆÊ•··Î...
     uv run --no-sync --extra gui waku gui --kill
     echo.
-    echo –ì–æ—Ç–æ–≤–æ. –¢–µ–ø–µ—Ä—å –∑–∞–ø—É—Å—Ç–∏ –ø—Ä–æ—Å—Ç–æ: gord
+    echo ÉÆ‚Æ¢Æ. í•Ø•‡Ï ß†Ø„·‚® Ø‡Æ·‚Æ: gord
     pause
     exit /b 0
 )
 
 if /i "%~1"=="force" (
-    echo –ó–∞–≤–∏—Å —Å—Ç–∞—Ä—ã–π GORD ‚Äî —É–±–∏–≤–∞—é –∏ –∑–∞–ø—É—Å–∫–∞—é –∑–∞–Ω–æ–≤–æ...
+    echo á†¢®· ·‚†‡Î© GORD - „°®¢†Ó ® ß†Ø„·™†Ó ß†≠Æ¢Æ...
     uv run --no-sync --extra gui waku gui --force
     exit /b %errorlevel%
 )
 
 if /i "%~1"=="status" (
-    echo –ó–∞–ø—É—â–µ–Ω–Ω—ã–µ GORD-–ø—Ä–æ—Ü–µ—Å—Å—ã:
+    echo á†Ø„È•≠≠Î• GORD-Ø‡ÆÊ•··Î:
     powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'python' -and $_.CommandLine -match 'waku.*gui' } | Select-Object ProcessId, @{N='Cmd';E={$_.CommandLine.Substring(0,[Math]::Min($_.CommandLine.Length,120))}} | Format-List"
     pause
     exit /b 0
 )
 
-echo –°—Ç–∞—Ä—Ç—É—é GORD...
-echo –ï—Å–ª–∏ —á—Ç–æ-—Ç–æ –≤–∏—Å–∏—Ç:  gord force   - —É–±–∏—Ç—å —Å—Ç–∞—Ä—ã–π –∏ –∑–∞–ø—É—Å—Ç–∏—Ç—å
-echo                      gord kill    - —É–±–∏—Ç—å –≤—Å–µ GORD-–ø—Ä–æ—Ü–µ—Å—Å—ã
-echo                      gord status  - –ø–æ–∫–∞–∑–∞—Ç—å –∑–∞–ø—É—â–µ–Ω–Ω—ã–µ
+echo ë‚†‡‚„Ó GORD...
+echo Ö·´® Á‚Æ-‚Æ ¢®·®‚:  gord force   - „°®‚Ï ·‚†‡Î© ® ß†Ø„·‚®‚Ï
+echo                      gord kill    - „°®‚Ï ¢·• GORD-Ø‡ÆÊ•··Î
+echo                      gord status  - ØÆ™†ß†‚Ï ß†Ø„È•≠≠Î•
 echo.
 uv run --no-sync --extra gui waku gui
