@@ -49,7 +49,8 @@ _waku = None
 _settings = None
 _httpd = None
 _lock = threading.Lock()            # short critical sections (busy maps, views)
-_db_lock = threading.Lock()         # serialize chat-log + consolidation writes
+_db_lock = threading.Lock()         # serialize chat-log writes
+_cons_lock = threading.Lock()       # ONE consolidation at a time (heavy, LLM)
 _STOPS: dict[str, threading.Event] = {}   # per-session abort events
 _BUSY: dict[str, bool] = {}         # per-session "a turn is running"
 _VIEWS: dict[str, "Waku"] = {}      # per-session brain views (own Session, shared parts)
@@ -234,7 +235,7 @@ def _run_turn(sid: str, user: str) -> None:
     try:
         view = _view_for(sid)
         result = view.respond(user, observer=observer, source="gui",
-                              stream=True, db_lock=_db_lock)
+                              stream=True, db_lock=_db_lock, cons_lock=_cons_lock)
     except StopTurn:
         push("stopped", sid=sid)
     except Exception as exc:  # BLE001: surface as text, keep the window alive

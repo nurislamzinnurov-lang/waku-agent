@@ -21,9 +21,10 @@ import os
 import anthropic
 
 # The gate sits in front of EVERY turn, so it must fail fast: a hung API call
-# here means the user waits for the client's full default timeout (~600s)
-# before the fail-open kicks in. Override with WAKU_GATE_TIMEOUT.
-DEFAULT_GATE_TIMEOUT = float(os.getenv("WAKU_GATE_TIMEOUT", "10.0"))
+# here means the user waits for the full timeout before the fail-open kicks
+# in. 5s is the "notice + hand off to the main model" budget. Override with
+# WAKU_GATE_TIMEOUT.
+DEFAULT_GATE_TIMEOUT = float(os.getenv("WAKU_GATE_TIMEOUT", "5.0"))
 
 GATE_PROMPT = """\
 You are a retrieval gate for a personal assistant's long-term memory.

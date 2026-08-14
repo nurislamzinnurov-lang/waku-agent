@@ -48,15 +48,19 @@ class Waku:
 
     def respond(self, user_message: str, observer: Observer | None = None,
                 source: str = "cli", stream: bool = False,
-                db_lock: threading.Lock | None = None) -> LoopResult:
+                db_lock: threading.Lock | None = None,
+                cons_lock: threading.Lock | None = None) -> LoopResult:
         """One full turn: assemble working memory → run the loop → persist.
         `source` tags which gateway the message arrived through (cli / voice /
         telegram / dashboard), so the unified chat can show its origin.
         `stream=True` streams the reply text token by token to the observer.
-        `db_lock` serializes the PERSIST section (chat log + consolidation +
-        MEMORY.md export) across parallel turns, so concurrent chats feed one
-        shared sqlite file without corrupting each other. The LLM call itself
-        runs outside the lock — that's the whole point of parallel chats.
+        `db_lock` serializes the chat-log WRITE across parallel turns, so
+        concurrent chats feed one shared sqlite file without corrupting each
+        other. `cons_lock` (optional) guards the HEAVY post-turn memory work
+        (consolidation + MEMORY.md export): it must NOT run under db_lock —
+        a slow consolidation (LLM call!) would stall every other chat that is
+        just trying to save its exchange. The LLM call itself runs outside
+        both locks — that's the whole point of parallel chats.
         Everything that happens is both shown (observer) and recorded (tracer)."""
         # capture the gate decision as it flows by, so we can persist it with
         # the turn (the reopened-thread telemetry the dashboard shows live)
@@ -120,15 +124,30 @@ class Waku:
             def _persist() -> None:
                 self.session.add_exchange(user_message, result.reply, tool_calls=result.tool_calls,
                                           source=source, meta=meta)
-                if self.memory is not None:
-                    self.memory.maybe_consolidate(notify=notify)
-                    self.memory.export_markdown()   # keep MEMORY.md in sync
 
             if db_lock is None:
                 _persist()
             else:
                 with db_lock:
                     _persist()
+
+            # Heavy memory work stays OUT of the chat-log lock: a slow
+            # consolidation must not stall a parallel chat that's just trying
+            # to save. With cons_lock we run it non-blocking and skip the
+            # round entirely if another turn is consolidating — leftovers
+            # stay unconsolidated and the next run picks them up.
+            if self.memory is not None:
+                def _heavy() -> None:
+                    self.memory.maybe_consolidate(notify=notify)
+                    self.memory.export_markdown()   # keep MEMORY.md in sync
+
+                if cons_lock is None:
+                    _heavy()
+                elif cons_lock.acquire(blocking=False):
+                    try:
+                        _heavy()
+                    finally:
+                        cons_lock.release()
 
         self.tracer.end_turn(result.reply, result.iterations)
         return result

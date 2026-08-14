@@ -179,6 +179,12 @@ function addToolToShell(sid, t) {
   if (!shell || shell.kind !== "shell" || shell.done) {
     shell = { kind: "shell", tools: [], fulls: [], open: false, done: false };
     b.items.push(shell);
+    // Keep at most 3 shell panels in the buffer: without a cap, every turn
+    // adds one more panel forever ("the little bars keep piling up") and
+    // each re-render of the chat drags all of them along.
+    const shells = [];
+    b.items.forEach((it, i) => { if (it.kind === "shell") shells.push(i); });
+    if (shells.length > 3) b.items.splice(shells[0], 1);
   }
   shell.tools.push({ tool: t.tool, args: t.args || "" });
   shell.fulls.push(t.full && t.full.trim() ? t.full : (t.preview || ""));
@@ -264,17 +270,31 @@ function lastStream(b) {
   return null;
 }
 
+let streamDirty = null;   // {sid, full} awaiting a render tick
+let streamTimer = null;
+
+function flushStreamRender() {
+  if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; }
+  const p = streamDirty;
+  streamDirty = null;
+  if (!p || !isActive(p.sid)) return;
+  finishTyping();
+  if (!curMsg) startBubble();
+  curMsg.querySelector(".msg-body").innerHTML = mdToHtml(p.full);
+  scrollBottom();
+}
+
 function streamTo(sid, full) {
   const b = bufFor(sid);
   const last = lastStream(b);
   if (last) last.html = full;
   else b.items.push({ kind: "stream", html: full });
-  if (isActive(sid)) {
-    finishTyping();
-    if (!curMsg) startBubble();
-    curMsg.querySelector(".msg-body").innerHTML = mdToHtml(full);
-    scrollBottom();
-  }
+  // DOM updates are throttled: repainting the whole markdown on EVERY token
+  // made long replies janky and the window unresponsive. The buffer is
+  // always up to date; the bubble repaints at most every ~120ms and flushes
+  // once more on done/stop — smooth, no lag at the tail.
+  streamDirty = { sid, full };
+  if (!streamTimer) streamTimer = setTimeout(flushStreamRender, 120);
 }
 
 function streamDone(sid) {
@@ -286,6 +306,10 @@ function streamDone(sid) {
 
 function streamReset(sid) {
   // drop the partially streamed reply; the retry re-sends it from scratch
+  if (streamDirty && streamDirty.sid === sid) {
+    if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; }
+    streamDirty = null;
+  }
   const b = bufFor(sid);
   while (b.items.length) {
     const it = b.items[b.items.length - 1];
@@ -1087,12 +1111,14 @@ function handle(ev) {
       break;
     case "done":
       closeShell(sid);
+      flushStreamRender();
       streamDone(sid);
       if (isActive(sid)) finishBubble();
       loadUsage();
       break;
     case "stopped":
       closeShell(sid);
+      flushStreamRender();
       streamDone(sid);
       if (isActive(sid)) {
         finishBubble();
@@ -1100,6 +1126,7 @@ function handle(ev) {
       }
       break;
     case "error":
+      flushStreamRender();
       streamDone(sid);
       if (isActive(sid)) {
         finishBubble();

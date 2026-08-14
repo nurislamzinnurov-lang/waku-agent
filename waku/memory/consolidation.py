@@ -19,6 +19,13 @@ import anthropic
 from waku.memory.episodic.store import SqliteEpisodeStore
 from waku.memory.semantic.store import SqliteFactStore
 
+# Consolidation must NEVER grow with the whole unconsolidated chat log: a
+# failed run (LLM hiccup, rate limit) leaves rows unconsolidated, and without
+# a cap the next run would re-read EVERYTHING and send a giant prompt — the
+# steady slowdown "it got slow after a while". Cap rows and prompt size.
+MAX_ROWS = 120          # 60 exchanges per consolidation run, newest first
+MAX_LOG_CHARS = 40_000  # prompt budget: older rows drop out first
+
 SUMMARIZER_PROMPT = """\
 You distill a personal assistant's recent conversation into long-term memory.
 
@@ -44,12 +51,21 @@ def consolidate_if_due(
 ) -> int:
     """Returns how many new facts were written (0 = not due or nothing worth keeping)."""
     rows = conn.execute(
-        "SELECT id, role, content FROM chat_log WHERE consolidated = 0 ORDER BY id"
+        "SELECT id, role, content FROM chat_log WHERE consolidated = 0 "
+        "ORDER BY id DESC LIMIT ?", (MAX_ROWS,)
     ).fetchall()
     if len(rows) < every_n * 2:  # each exchange = 2 rows (user + assistant)
         return 0
+    rows.sort(key=lambda r: r["id"])  # back to chronological for the prompt
 
-    log = "\n".join(f"{r['role']}: {r['content']}" for r in rows)
+    log_lines, budget = [], MAX_LOG_CHARS
+    for r in rows[::-1]:  # keep the NEWEST exchanges, drop the oldest
+        line = f"{r['role']}: {r['content']}"
+        if len(line) > budget:
+            break
+        log_lines.append(line)
+        budget -= len(line)
+    log = "\n".join(log_lines)
     try:
         response = client.messages.create(
             model=small_model,
