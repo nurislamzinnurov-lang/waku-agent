@@ -80,6 +80,13 @@ function mdLine(line) {
 
 let listBuf = [];
 
+function codeBlock(codeHtml) {
+  // code blocks carry a copy button; clicks are handled by one delegated
+  // listener on #msgs (the chat is re-rendered constantly, so per-node
+  // listeners would leak and stale-node click handlers would go nowhere)
+  return `<div class="code-wrap"><button class="code-copy" title="скопировать">Копировать</button><pre><code>${codeHtml}</code></pre></div>`;
+}
+
 function mdToHtml(text) {
   // [tools used: ...] is working memory for the model (so it doesn't re-run
   // tools next turn) — never show it as chat content.
@@ -92,7 +99,7 @@ function mdToHtml(text) {
   for (const raw of lines) {
     if (raw.trim().startsWith("```")) {
       if (inCode) {
-        out.push(`<pre><code>${esc(codeBuf.join("\n"))}</code></pre>`);
+        out.push(codeBlock(esc(codeBuf.join("\n"))));
         codeBuf = [];
         inCode = false;
       } else {
@@ -118,7 +125,7 @@ function mdToHtml(text) {
     if (raw.trim() === "") { out.push(""); continue; }
     out.push(mdLine(raw));
   }
-  if (inCode) out.push(`<pre><code>${esc(codeBuf.join("\n"))}</code></pre>`);
+  if (inCode) out.push(codeBlock(esc(codeBuf.join("\n"))));
   if (inList) out.push(`<${inList}>${listBuf.join("")}</${inList}>`);
   return out.join("");
 }
@@ -136,7 +143,9 @@ function addMsg(who, html, when) {
   const el = document.createElement("div");
   el.className = "msg " + (who === "user" ? "user" : "gord");
   el.innerHTML =
-    `<div class="msg-head"><span class="msg-who">${who === "user" ? "Вы" : "GORD"}</span>` +
+    `<div class="msg-head">` +
+    `<span class="msg-avatar">${who === "user" ? "В" : "G"}</span>` +
+    `<span class="msg-who">${who === "user" ? "Вы" : "GORD"}</span>` +
     `<span class="msg-when">${when || new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span></div>` +
     `<div class="msg-body">${html}</div>`;
   msgs.appendChild(el);
@@ -239,6 +248,39 @@ function closeShell(sid) {
 
 $("#btn-collapse-tools").addEventListener("click", () => {
   document.querySelectorAll(".toolbox.open").forEach((t) => t.classList.remove("open"));
+});
+
+/* ------------------------------------------------ copy code blocks (delegated) */
+
+function copyFallback(text, done) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); done(); } catch (_) {}
+  ta.remove();
+}
+
+msgs.addEventListener("click", (e) => {
+  const btn = e.target.closest(".code-copy");
+  if (!btn) return;
+  const code = btn.parentElement && btn.parentElement.querySelector("code");
+  const text = code ? code.textContent : "";
+  const done = () => {
+    btn.textContent = "Скопировано";
+    btn.classList.add("copied");
+    setTimeout(() => {
+      btn.textContent = "Копировать";
+      btn.classList.remove("copied");
+    }, 1400);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, () => copyFallback(text, done));
+  } else {
+    copyFallback(text, done);
+  }
 });
 
 /* ------------------------------------------- per-chat buffering */
@@ -621,6 +663,7 @@ async function loadKeyInfo() {
     const k = await r.json();
     $("#key-status").textContent = k.set ? `ключ задан (${k.env})` : `ключ не задан (${k.env})`;
     $("#key-hint").textContent = KEY_HINTS[k.env] || "";
+    renderHomeTips(!!k.set);
   } catch (_) {}
 }
 
@@ -636,6 +679,7 @@ $("#btn-key-save").addEventListener("click", async () => {
     $("#key-status").textContent = r.text;
     $("#set-key").value = "";
     state.model = { ...state.model, ...r };
+    renderHomeTips(true);
   } else {
     $("#key-status").textContent = (r && r.text) || (r && r.error) || "ошибка";
   }
@@ -831,6 +875,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
 $("#btn-search").addEventListener("click", doSearch);
 $("#search-input").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+$("#search-input").addEventListener("input", debounce(() => {
+  if ($("#search-input").value.trim().length >= 2) doSearch();
+}, 250));
+
+function debounce(fn, ms) {
+  let t = 0;
+  return () => { clearTimeout(t); t = setTimeout(fn, ms); };
+}
 
 async function doSearch() {
   const q = $("#search-input").value.trim();
@@ -1193,6 +1245,69 @@ function handle(ev) {
 }
 
 /* ------------------------------------------------------------ boot */
+
+document.addEventListener("keydown", (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod || e.altKey) return;
+  const digit = parseInt(e.key, 10);
+  if (digit >= 1 && digit <= 9) {
+    const tab = document.querySelectorAll(".tab")[digit - 1];
+    if (tab) { tab.click(); e.preventDefault(); }
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (k === "k") {  // Ctrl+K: jump to search
+    const tab = document.querySelector('[data-tab="search"]');
+    if (tab) tab.click();
+    $("#search-input").focus();
+    e.preventDefault();
+  } else if (k === "l") {  // Ctrl+L: chat composer
+    const tab = document.querySelector('[data-tab="chat"]');
+    if (tab) tab.click();
+    $("#input").focus();
+    e.preventDefault();
+  } else if (k === "n") {  // Ctrl+N: new chat
+    $("#btn-new").click();
+    e.preventDefault();
+  }
+});
+
+$("#btn-health").addEventListener("click", async () => {
+  $("#health-status").textContent = "проверяю…";
+  try {
+    const r = await fetch("/api/health");
+    const h = await r.json();
+    const up = `${Math.floor(h.uptime_s / 60)} мин работы`;
+    const db = h.db ? "БД ок" : "БД В ПРОБЛЕМЕ";
+    const key = h.key_set ? "ключ задан" : "ключ не задан";
+    $("#health-status").textContent = `${up} · ${db} · ${h.model} · ${key}`;
+    $("#health-status").classList.toggle("primary", h.db && h.key_set);
+  } catch (_) {
+    $("#health-status").textContent = "овер недоступен";
+  }
+});
+
+function renderHomeTips(keySet) {
+  const box = $("#home-tips");
+  if (!box) return;
+  const tips = [];
+  if (!keySet) {
+    tips.push({ warn: true, text: "API-ключ не задан — GORD не сможет отвечать.",
+                action: "Открыть настройки", on: () => document.querySelector('[data-tab="settings"]').click() });
+  }
+  if (state.model && state.model.checked && state.model.check && state.model.check.up === 0) {
+    tips.push({ warn: true, text: "Проверка моделей не нашла живых — попробуй другой провайдер или ключ.",
+                action: "Проверить", on: () => startModelCheck() });
+  }
+  box.innerHTML = tips.map((t) =>
+    `<div class="home-tip${t.warn ? " warn" : ""}"><span class="tip-dot"></span>` +
+    `<span>${esc(t.text)}</span><button>${esc(t.action)}</button></div>`).join("");
+  tips.forEach((t, i) => {
+    const btn = box.querySelectorAll(".home-tip button")[i];
+    btn.addEventListener("click", t.on);
+  });
+  box.classList.toggle("hidden", tips.length === 0);
+}
 
 async function loadState() {
   try {

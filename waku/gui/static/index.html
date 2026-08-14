@@ -22,16 +22,16 @@
 
   <main id="main">
     <nav id="tabs">
-      <button class="tab active" data-tab="chat">Чат</button>
-      <button class="tab" data-tab="search">Поиск</button>
-      <button class="tab" data-tab="memory">Память</button>
-      <button class="tab" data-tab="tasks">Задачи</button>
-      <button class="tab" data-tab="docs">Справочник</button>
-      <button class="tab" data-tab="agents">Агенты</button>
-      <button class="tab" data-tab="ops">Операции</button>
-      <button class="tab" data-tab="term">Терминал</button>
-      <button class="tab" data-tab="skills">Скиллы</button>
-      <button class="tab" data-tab="settings">Настройки</button>
+      <button class="tab active" data-tab="chat"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Чат</button>
+      <button class="tab" data-tab="search"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Поиск</button>
+      <button class="tab" data-tab="memory"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>Память</button>
+      <button class="tab" data-tab="tasks"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Задачи</button>
+      <button class="tab" data-tab="docs"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>Справочник</button>
+      <button class="tab" data-tab="agents"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>Агенты</button>
+      <button class="tab" data-tab="ops"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Операции</button>
+      <button class="tab" data-tab="term"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>Терминал</button>
+      <button class="tab" data-tab="skills"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>Скиллы</button>
+      <button class="tab" data-tab="settings"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>Настройки</button>
     </nav>
 
     <section id="pane-chat" class="pane active">
@@ -57,6 +57,7 @@
       <div id="home">
         <h1 class="home-title"><span id="home-dot">●</span> GORD</h1>
         <p class="home-sub">локальный автономный агент — чат, память, код, цели</p>
+        <div id="home-tips" class="home-tips hidden"></div>
         <div class="home-model-row">
           <select id="home-provider" class="select"></select>
           <select id="home-model" class="select"></select>
@@ -241,6 +242,10 @@
         <div class="settings-row">
           <button id="btn-model-check" class="btn">Проверить модели</button>
           <span id="check-status" class="chip muted-chip">не проверено — меню покажет всё</span>
+        </div>
+        <div class="settings-row">
+          <button id="btn-health" class="btn">Проверить здоровье</button>
+          <span id="health-status" class="chip muted-chip"></span>
         </div>
       </div>
       <div class="settings-block">
