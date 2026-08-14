@@ -247,10 +247,24 @@ function addItemTo(sid, item) {
   if (isActive(sid)) renderItem(item);
 }
 
+function lastStream(b) {
+  // the live reply bubble is not necessarily the LAST buffer item: tool
+  // shells and one-line events (consolidation) get appended between text
+  // deltas. Skip them and keep updating the same bubble, otherwise every
+  // delta after a tool would spawn a NEW bubble holding the WHOLE text so
+  // far — the "duplicated wall of messages" bug.
+  for (let i = b.items.length - 1; i >= 0; i--) {
+    const it = b.items[i];
+    if (it.kind === "stream") return it;
+    if (it.kind !== "shell" && it.kind !== "event") return null;
+  }
+  return null;
+}
+
 function streamTo(sid, full) {
   const b = bufFor(sid);
-  const last = b.items[b.items.length - 1];
-  if (last && last.kind === "stream") last.html = full;
+  const last = lastStream(b);
+  if (last) last.html = full;
   else b.items.push({ kind: "stream", html: full });
   if (isActive(sid)) {
     finishTyping();
@@ -262,16 +276,20 @@ function streamTo(sid, full) {
 
 function streamDone(sid) {
   const b = bufFor(sid);
-  if (b.items.length && b.items[b.items.length - 1].kind === "stream")
-    b.items[b.items.length - 1].kind = "msg";
+  const last = lastStream(b);
+  if (last) last.kind = "msg";
   b.stream = null;
 }
 
 function streamReset(sid) {
   // drop the partially streamed reply; the retry re-sends it from scratch
   const b = bufFor(sid);
-  while (b.items.length && b.items[b.items.length - 1].kind === "stream")
-    b.items.pop();
+  while (b.items.length) {
+    const it = b.items[b.items.length - 1];
+    if (it.kind === "stream") { b.items.pop(); continue; }
+    if (it.kind === "shell" || it.kind === "event") { b.items.pop(); continue; }
+    break;
+  }
   if (isActive(sid)) {
     const nodes = document.querySelectorAll(".msg.gord");
     const last = nodes[nodes.length - 1];
