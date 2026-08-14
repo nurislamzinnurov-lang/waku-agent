@@ -32,3 +32,6 @@ client_secret*.json
 
 dash_err.log
 dash_out.log
+# Old Windows dashboard log (a stray commit from the first GORD drop)
+.waku-dash.log
+

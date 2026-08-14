@@ -13,6 +13,7 @@ Progressive disclosure, the part that matters:
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,15 +45,26 @@ def _parse(path: Path) -> Skill | None:
     return _parse_text(path.read_text(encoding="utf-8"), path)
 
 
+# one compiled pattern for the whole loader, not per match() call
+_WORD_RE = re.compile(r"[a-z0-9а-яё]{3,}", re.IGNORECASE | re.UNICODE)
+
+
 class SkillLoader:
     """Scans skill directories: the repo's skills/ (built-in + community) and
     WAKU_HOME/skills (installed or agent-authored). Re-scans automatically
     when any SKILL.md changes, so a skill created mid-session is live next turn."""
 
+    # A full re-scan (rglob + stat of every SKILL.md) is DISK I/O on the hot
+    # path: build_system() calls match() before EVERY turn. rglob must not
+    # run per turn — the signature check is rate-limited to once per 2s, so
+    # a skill saved mid-session is still picked up within seconds.
+    _RESCAN_TTL = 2.0
+
     def __init__(self, dirs: list[Path]):
         self.dirs = dirs
         self.skills: list[Skill] = []
         self._sig: tuple = ()
+        self._last_scan = 0.0
         self.refresh()
 
     def _scan_sig(self) -> tuple:
@@ -73,14 +85,19 @@ class SkillLoader:
                 if skill:
                     self.skills.append(skill)
         self._sig = self._scan_sig()
+        self._last_scan = time.monotonic()
 
     def match(self, message: str, max_skills: int = 2) -> list[Skill]:
         """Transparent trigger: keyword overlap between the message and each
         skill's name+description. No embeddings, no magic — you can compute
         the score in your head. Both latin and cyrillic words count."""
-        if self._scan_sig() != self._sig:   # a skill was added/edited — reload
-            self.refresh()
-        word = re.compile(r"[a-z0-9а-яё]{3,}", re.IGNORECASE | re.UNICODE)
+        now = time.monotonic()
+        if now - self._last_scan >= self._RESCAN_TTL:
+            if self._scan_sig() != self._sig:   # a skill was added/edited — reload
+                self.refresh()
+            else:
+                self._last_scan = now
+        word = _WORD_RE
         msg_words = set(word.findall(message.lower()))
         scored = []
         for skill in self.skills:

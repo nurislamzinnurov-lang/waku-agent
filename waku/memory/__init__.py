@@ -142,7 +142,8 @@ class Memory:
                         ORDER BY t.id LIMIT 1) AS title
                FROM chat_log c
                GROUP BY c.session_id
-               ORDER BY last_at DESC"""
+               ORDER BY last_at DESC
+               LIMIT 40"""
         ).fetchall()
         return [{
             "id": r["session_id"],

@@ -106,12 +106,12 @@ def _session_rows() -> list[tuple[str, str, int]]:
         return []
 
 
-def _fmt_when(ts: str) -> str:
+def _fmt_when(ts: str, now: datetime | None = None) -> str:
     try:
         dt = datetime.strptime(ts[:19], "%Y-%m-%d %H:%M:%S")
     except Exception:
         return "недавно"
-    now = datetime.now()
+    now = now or datetime.now()
     if dt.date() == now.date():
         return dt.strftime("%H:%M")
     return dt.strftime("%d.%m %H:%M")
@@ -162,11 +162,12 @@ def _short_title(text: str, limit: int = 48) -> str:
 
 def _sessions_payload() -> list[dict]:
     titles = _titles()
+    now = datetime.now()  # one clock read for the whole sidebar, not per row
     out = []
-    for s in _waku.memory.list_sessions()[:40]:
+    for s in _waku.memory.list_sessions():  # already LIMIT 40 in SQL
         sid = s["id"]
         title = titles.get(sid) or _short_title(s["title"] if s["title"] != "(empty)" else sid)
-        out.append({"id": sid, "title": title, "when": _fmt_when(s["last_at"] or ""),
+        out.append({"id": sid, "title": title, "when": _fmt_when(s["last_at"] or "", now),
                     "count": s["messages"], "current": sid == _waku.session.session_id})
     return out
 
@@ -208,7 +209,8 @@ def _view_for(sid: str):
             s = Session(_settings, memory=base.memory, session_id=sid)
             s.switch(sid)  # reload that conversation's tail into working memory
             view = Waku(settings=_settings, client=base.client, conn=base.conn,
-                        memory=base.memory, tools=base.tools, session=s)
+                        memory=base.memory, tools=base.tools, session=s,
+                        tracer=base.tracer)
             _VIEWS[sid] = view
         return view
 
@@ -228,6 +230,8 @@ def _run_turn(sid: str, user: str) -> None:
     session so the window routes it to the right chat; multiple sessions run
     their own threads and their own abort events -> N parallel chats."""
     reply_parts: list[str] = []
+    full = ""  # accumulated reply: += per delta (amortized O(n)); building it
+    # with "".join(reply_parts) on every token was O(n^2) on long replies
     ev_stop = _stop_event(sid)
 
     class StopTurn(BaseException):
@@ -237,11 +241,14 @@ def _run_turn(sid: str, user: str) -> None:
         'Стоп' looks dead."""
 
     def observer(kind: str, ev: dict) -> None:
+        nonlocal full
         if ev_stop.is_set():
             raise StopTurn()
         if kind == "text":
-            reply_parts.append(ev.get("delta", ""))
-            push("text", sid=sid, delta=ev.get("delta", ""), full="".join(reply_parts))
+            delta = ev.get("delta", "")
+            reply_parts.append(delta)
+            full += delta
+            push("text", sid=sid, delta=delta, full=full)
         elif kind == "tool":
             push("tool", sid=sid, **_render_tool(ev))
         elif kind == "gate":
@@ -979,7 +986,12 @@ class Handler(BaseHTTPRequestHandler):
                     if cursor < 0:               # first wake: catch up with the buffer
                         cursor = _event_cursor - len(_events)
                     want = max(0, _event_cursor - cursor)  # events we haven't sent
-                    items = list(_events)[-want:] if want else []
+                    if want == 1:
+                        items = (_events[-1],)   # the hot path: one token event —
+                    elif want:                   # avoid copying the whole ring
+                        items = tuple(_events)[-want:]
+                    else:
+                        items = ()
                     cursor = _event_cursor
                 for ev in items:
                     self.wfile.write(

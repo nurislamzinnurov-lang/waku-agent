@@ -18,6 +18,10 @@ def test_turn_meta_is_saved_with_gate_and_iterations(tmp_path):
         response([text_block("Noted.")]),
     ]
     app = make_waku(tmp_path / "home", client=ScriptedClient([gate] + turn))
+    # non-empty store: the retrieval GATE is skipped on an empty store (fast
+    # path), so seed a fact first — this test is about the gate decision being
+    # persisted, it must actually run
+    app.memory.facts.add("alex", "wakes up early")
     app.respond("remember alex likes mornings")
 
     row = app.conn.execute(
@@ -36,6 +40,7 @@ def test_turn_meta_is_saved_with_gate_and_iterations(tmp_path):
 def test_no_tool_turn_still_saves_meta(tmp_path):
     gate = response([text_block('{"retrieve": false, "query": "", "reason": "math"}')])
     app = make_waku(tmp_path / "home", client=ScriptedClient([gate, response([text_block("4")])]))
+    app.memory.facts.add("math", "2+2=4")  # non-empty store -> the gate actually runs
     app.respond("what is 2+2?")
     row = app.conn.execute(
         "SELECT meta FROM chat_log WHERE role='assistant' ORDER BY id DESC LIMIT 1"

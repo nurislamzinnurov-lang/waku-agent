@@ -19,13 +19,15 @@ from waku.tools import build_registry
 
 class Waku:
     def __init__(self, settings: Settings | None = None, client=None, conn=None,
-                 memory=None, tools=None, session=None):
+                 memory=None, tools=None, session=None, tracer=None):
         # `client` and `conn` are injectable: evals swap in a scripted model,
         # the dashboard injects a cross-thread connection. Same seam either way.
-        # `memory`/`tools`/`session` are injectable too: the GUI fans one shared
-        # brain out into per-session views for parallel chats — each view gets
-        # its OWN Session (one conversation each) on top of the shared parts,
-        # instead of a second full brain with duplicate MCP bridges etc.
+        # `memory`/`tools`/`session`/`tracer` are injectable too: the GUI fans
+        # one shared brain out into per-session views for parallel chats — each
+        # view gets its OWN Session (one conversation each) on top of the shared
+        # parts, instead of a second full brain with duplicate MCP bridges etc.
+        # The tracer is shared as well: one set of file handles writes one
+        # trace; a tracer per view would hold N duplicate handle pairs open.
         self.settings = settings or load_settings()
         self.settings.ensure_home()
         self.conn = conn or connect(self.settings.home)
@@ -38,7 +40,7 @@ class Waku:
         self.tools = tools or build_registry(self.conn, self.settings, self.memory)
         self.mcp_bridge = getattr(self.tools, "mcp_bridge", None)
         self.session = session or Session(self.settings, memory=self.memory)
-        self.tracer = Tracer(self.settings)
+        self.tracer = tracer or Tracer(self.settings)
 
     def close(self) -> None:
         """Release external resources (MCP subprocesses). Called when the

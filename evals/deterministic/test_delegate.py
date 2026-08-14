@@ -7,7 +7,10 @@ and the honest strings for every failure mode (not installed / timeout / bad cwd
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -39,6 +42,36 @@ def fake_run(record, stdout="Done. Created hello.py.", returncode=0):
     return run
 
 
+def install_fake_pi(monkeypatch, tmp_path, script: str) -> Path:
+    """Create the fake pi binary and, on Windows, teach subprocess to run it:
+    CreateProcess can't exec a shebang script with no extension, so argv[0] is
+    rewritten to the current interpreter. Real pi ships as an actual binary,
+    so this is purely a test-harness shim."""
+    fake = tmp_path / "bin" / "pi"
+    fake.parent.mkdir()
+    fake.write_text(script, encoding="utf-8")
+    if os.name == "nt":
+        orig_popen, orig_run = experimental.subprocess.Popen, experimental.subprocess.run
+
+        def _rewrite(argv):
+            argv = list(argv)
+            if argv and Path(argv[0]) == fake:
+                argv[0] = sys.executable
+                argv.insert(1, str(fake))
+            return argv
+
+        def _popen(argv, **kw):
+            return orig_popen(_rewrite(argv), **kw)
+
+        def _run(argv, **kw):
+            return orig_run(_rewrite(argv), **kw)
+
+        monkeypatch.setattr(experimental.subprocess, "Popen", _popen)
+        monkeypatch.setattr(experimental.subprocess, "run", _run)
+    monkeypatch.setattr(experimental.shutil, "which", lambda _: str(fake))
+    return fake
+
+
 def test_delegate_task_invokes_pi_print_mode(tmp_path, monkeypatch):
     """Full-loop wiring: the model calls delegate_task → pi fires → a scratch task
     lands in the dated workspace with a MANIFEST + pi transcript, and pi's answer
@@ -49,8 +82,8 @@ def test_delegate_task_invokes_pi_print_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(experimental.shutil, "which", lambda _: "/fake/bin/pi")
     monkeypatch.setattr(experimental.subprocess, "run", fake_run(record))
 
-    gate = response([text_block('{"retrieve": false, "query": "", "reason": "test"}')])
-    script = [gate] + [
+    # empty memory store -> retrieval gate skipped -> script starts at the loop
+    script = [
         response([tool_block("delegate_task", {"task": "create hello.py"})], "tool_use"),
         response([text_block("pi handled it.")]),
     ]
@@ -155,11 +188,7 @@ def test_delegate_streams_pi_events_and_ledgers_cost(tmp_path, monkeypatch):
     from the final assistant message, the raw event stream is preserved, and —
     the arena-honesty fix — pi's tokens land in usage.jsonl as kind="subagent"
     so a delegated coding run is no longer free."""
-    fake = tmp_path / "bin" / "pi"
-    fake.parent.mkdir()
-    fake.write_text(FAKE_PI, encoding="utf-8")
-    fake.chmod(0o755)
-    monkeypatch.setattr(experimental.shutil, "which", lambda _: str(fake))
+    install_fake_pi(monkeypatch, tmp_path, FAKE_PI)
 
     home = tmp_path / "home"
     tool = experimental.make_delegate_tool(Settings(home=home, provider="kimi", model="kimi-k3"))
@@ -187,15 +216,12 @@ def test_delegate_streams_pi_events_and_ledgers_cost(tmp_path, monkeypatch):
 def test_delegate_kills_a_silent_pi_at_the_deadline(tmp_path, monkeypatch):
     """A pi that starts streaming then hangs forever must not hang the loop:
     the queue-based deadline kills it and the model hears an honest timeout."""
-    fake = tmp_path / "bin" / "pi"
-    fake.parent.mkdir()
-    fake.write_text('#!/usr/bin/env python3\nimport sys, time\n'
+    install_fake_pi(monkeypatch, tmp_path,
+                    '#!/usr/bin/env python3\nimport sys, time\n'
                     'if "--help" in sys.argv:\n'
                     '    print("--mode json"); sys.exit(0)\n'
                     'print(\'{"type": "turn_start"}\', flush=True)\n'
-                    'time.sleep(60)\n', encoding="utf-8")
-    fake.chmod(0o755)
-    monkeypatch.setattr(experimental.shutil, "which", lambda _: str(fake))
+                    'time.sleep(60)\n')
 
     tool = experimental.make_delegate_tool(Settings(home=tmp_path / "home"))
     out = tool.fn(task="anything", timeout_seconds=2)

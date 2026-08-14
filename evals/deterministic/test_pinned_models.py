@@ -12,6 +12,7 @@ these tests drive the same helpers the dashboard's /api/pin route calls."""
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -20,7 +21,8 @@ from waku.ops import settings_api as d
 
 PROVIDER_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY",
                  "MINIMAX_API_KEY", "MOONSHOT_API_KEY", "ZHIPU_API_KEY", "OPENROUTER_API_KEY",
-                 "XAI_API_KEY", "OPENCODE_ZEN_API_KEY", "OPENCODE_GO_API_KEY")
+                 "XAI_API_KEY", "OPENCODE_ZEN_API_KEY", "OPENCODE_GO_API_KEY",
+                 "DASHSCOPE_API_KEY", "DASHSCOPE_API_KEYS")
 
 
 @pytest.fixture
@@ -37,7 +39,15 @@ def home(tmp_path, monkeypatch):
     # so WAKU_PROVIDER must also be tracked to prevent leaking into later
     # tests (test_tool_trigger would inherit a stale provider and crash).
     monkeypatch.delenv("WAKU_PROVIDER", raising=False)
-    return tmp_path
+    monkeypatch.delenv("WAKU_MODEL", raising=False)
+    monkeypatch.delenv("WAKU_SMALL_MODEL", raising=False)
+    yield tmp_path
+    # apply_settings wrote WAKU_PROVIDER/MODEL straight into os.environ —
+    # monkeypatch's own undo would only restore the pre-fixture value (nothing
+    # on CI), leaving the pinned provider to leak into the next test file
+    # (tool_trigger's live cases would boot against it and fail in seconds).
+    for var in ("WAKU_PROVIDER", "WAKU_MODEL", "WAKU_SMALL_MODEL"):
+        os.environ.pop(var, None)
 
 
 def test_pin_persists_and_marks_first_per_provider_default(home):

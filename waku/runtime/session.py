@@ -64,13 +64,26 @@ Task discipline (follow strictly):
 """
 
 
+_SOUL_CACHE: dict = {"mtime": 0, "size": -1, "text": ""}
+
+
 def load_soul(settings: Settings) -> str:
     """SOUL.md is the editable persona file, created on first run. Changing it
-    changes who your Waku is — that's procedural memory at its simplest."""
+    changes who your Waku is — that's procedural memory at its simplest.
+    Cached on (mtime, size): build_system() reads it before EVERY turn."""
     soul_path = settings.home / "SOUL.md"
     if not soul_path.exists():
         soul_path.write_text(DEFAULT_SOUL, encoding="utf-8")
-    return soul_path.read_text(encoding="utf-8")
+    try:
+        st = soul_path.stat()
+        fp = (st.st_mtime, st.st_size)
+        if fp == _SOUL_CACHE["mtime"]:
+            return _SOUL_CACHE["text"]
+        text = soul_path.read_text(encoding="utf-8")
+    except OSError:
+        return DEFAULT_SOUL
+    _SOUL_CACHE.update(mtime=fp, text=text)
+    return text
 
 
 class Session:
