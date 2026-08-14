@@ -22,8 +22,9 @@ echo   [6] SELFIMPROVE - полный цикл, параллельные аге�
 echo   [7] Сессии opencode (импорт + список)
 echo   [8] Агрегаторы (router / HermesOps) - список и проверка
 echo   [9] Менеджер агрегаторов: start/stop
-echo  [10] Долгие циклы: поставить цель (waku goal "...")
-echo  [11] Долгие циклы: продолжить прерванную задачу (waku resume)
+echo   [10] Долгие циклы: поставить цель (waku goal "...")
+echo   [11] Долгие циклы: продолжить прерванную задачу (waku resume)
+echo   [12] GORD окно (завис? gord force / gord kill)
 echo   [0] Выход
 echo.
 set /p c=Выбор: 
@@ -39,6 +40,7 @@ if "%c%"=="8" goto agglist
 if "%c%"=="9" goto aggmenu
 if "%c%"=="10" goto goal
 if "%c%"=="11" goto resume
+if "%c%"=="12" goto gord
 if "%c%"=="0" exit /b
 goto menu
 
@@ -93,6 +95,14 @@ echo Продолжаем прерванную задачу из чекпойн�
 call waku.bat resume
 echo.
 pause
+goto menu
+
+:gord
+echo [1] Обычный запуск    [2] Force (убить зависший)    [3] Kill (убить все)
+set /p gc=Выбор (1/2/3): 
+if "%gc%"=="2" call gord.bat force
+if "%gc%"=="3" call gord.bat kill
+if not "%gc%"=="2" if not "%gc%"=="3" call gord.bat
 goto menu
 
 :sessions

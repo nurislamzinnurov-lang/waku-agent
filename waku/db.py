@@ -98,10 +98,33 @@ def _migrate(conn: sqlite3.Connection) -> None:
 def connect(home: Path, check_same_thread: bool = True) -> sqlite3.Connection:
     # check_same_thread=False lets the dashboard's threaded HTTP server reuse
     # one agent connection across worker threads (guarded by a lock). busy_timeout
-    # avoids "database is locked" when the dashboard reads while a chat writes.
-    conn = sqlite3.connect(home / "state.db", check_same_thread=check_same_thread)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA busy_timeout=3000")
-    conn.executescript(SCHEMA)
-    _migrate(conn)
-    return conn
+    # avoids "database is locked" when a stuck instance holds a write lock:
+    # we wait up to 10s instead of failing instantly.
+    import time
+
+    last_exc: Exception | None = None
+    for attempt in range(5):
+        try:
+            conn = sqlite3.connect(home / "state.db",
+                                   check_same_thread=check_same_thread)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout=10000")
+            try:
+                # WAL lets concurrent readers (second window, dashboard,
+                # router) never block on a writer and never sees a
+                # half-written state. Sometimes a force-killed instance leaves
+                # the -wal file transiently locked; the retry below recovers.
+                conn.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.Error:  # BLE001-style: WAL is hardening, not required
+                pass
+            conn.executescript(SCHEMA)
+            _migrate(conn)
+            return conn
+        except sqlite3.Error as exc:
+            last_exc = exc
+            try:
+                conn.close()  # type: ignore[possibly-undefined]
+            except Exception:  # BLE001
+                pass
+            time.sleep(1.0 * (attempt + 1))
+    raise last_exc  # type: ignore[misc]  # after 5 attempts, last_exc is set
