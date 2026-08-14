@@ -188,6 +188,56 @@ def _kill_tree(tree: list[int]) -> None:
             pass
 
 
+def _kill_all_waku() -> int:
+    """Kill every waku-family python process (gui, router, dashboard, goal,
+    seed, …) except ourselves and our launch chain. Returns kills count.
+
+    This is the "close the app → everything GORD dies" guarantee: no zombie
+    router/dashboard may outlive the window. Foreign (non-waku) python — e.g.
+    the user's scheduler.py autopost — is left alone.
+    """
+    import json as _json
+
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'python' } | "
+             "Select-Object ProcessId, ParentProcessId, CommandLine | "
+             "ConvertTo-Json -Compress"],
+            capture_output=True, text=True, timeout=25, creationflags=0x08000000,
+        )
+        rows = _json.loads(out.stdout or "[]")
+    except Exception as exc:  # BLE001
+        _log(f"teardown: scan failed: {exc}")
+        return 0
+    if isinstance(rows, dict):
+        rows = [rows]
+
+    by_pid = {int(r.get("ProcessId") or 0): r for r in rows}
+    # our launch chain: self + ancestors (cmd/uv/wrapper). Never kill those.
+    keep = {os.getpid()}
+    pid = os.getpid()
+    for _ in range(12):
+        parent = int(by_pid.get(pid, {}).get("ParentProcessId") or 0)
+        if parent <= 0 or parent == pid or parent in keep:
+            break
+        keep.add(parent)
+        pid = parent
+
+    killed = 0
+    for r in rows:
+        pid = int(r.get("ProcessId") or 0)
+        if pid <= 0 or pid == os.getpid() or pid in keep:
+            continue
+        cmd = (r.get("CommandLine") or "").lower()
+        if "waku" in cmd:
+            _kill_pid(pid)
+            killed += 1
+            _log(f"teardown: killed pid={pid}")
+    _log(f"teardown: done, killed={killed}")
+    return killed
+
+
 _own_chain: set[int] = set()  # pids belonging to OUR launch chain
 
 
@@ -208,10 +258,9 @@ def main() -> None:
     foreign = [t for t in instances if t[0] not in _own_chain]
 
     if "--kill" in args:
-        if foreign:
-            for tree in foreign:
-                _kill_tree(tree)
-                print(f"GORD (PID {tree[0]}) убит.")
+        killed = _kill_all_waku()
+        if killed:
+            print(f"Убито процессов GORD (окно, роутер, дашборд): {killed}.")
         else:
             print("Запущенного GORD не найдено.")
         _remove_pid()
@@ -286,6 +335,7 @@ def _boot_gui() -> None:
         # hard-exit the whole process from the same thread that owns it
         # (webview.start may never return if the renderer hung)
         _log("exit: window closed event")
+        _kill_all_waku()
         os._exit(0)
 
     try:
@@ -296,6 +346,8 @@ def _boot_gui() -> None:
 
     webview.start(debug=False, private_mode=True)
     _log("exit: webview.start returned")
+    _kill_all_waku()
+    _log("exit: GORD family torn down")
     os._exit(0)
 
 

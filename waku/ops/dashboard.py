@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 from datetime import UTC, datetime
@@ -938,6 +939,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    # Windows safety: stdout может быть cp1251 — Unicode-стрелка в print
+    # раньше валила ВЕСЬ дашборд (UnicodeEncodeError) до serve_forever.
+    for _s in (sys.stdout, sys.stderr):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     # Port precedence: WAKU_DASHBOARD_PORT, then the conventional PORT (used by
     # deploy platforms and IDE preview panes), then 7777. If it's taken, walk on.
     base = int(os.getenv("WAKU_DASHBOARD_PORT") or os.getenv("PORT") or PORT)

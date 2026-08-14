@@ -1,8 +1,8 @@
 """Default provider configuration the router is born with.
 
 Keys are NOT packaged here — they come from the environment
-(DASHSCOPE_API_KEYS, comma-separated; NVIDIA_API_KEY) and are persisted
-into .waku/router.json on first launch; that file is gitignored.
+(DASHSCOPE_API_KEYS, comma-separated; NVIDIA_API_KEY; GROQ_API_KEY) and are
+persisted into .waku/router.json on first launch; that file is gitignored.
 Empty key lists mark a provider as available-but-disabled (config-only)."""
 
 import os
@@ -18,6 +18,12 @@ DEFAULT_PROVIDERS = {
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
         "keys": _split_keys(os.environ.get("DASHSCOPE_API_KEYS")),
         "default_model": "qwen3.8-max",
+    },
+    "groq": {
+        "type": "openai",
+        "base_url": "https://api.groq.com/openai/v1",
+        "keys": _split_keys(os.environ.get("GROQ_API_KEY")),
+        "default_model": "llama-3.3-70b-versatile",
     },
     "nvidia": {
         "type": "openai",
@@ -39,6 +45,6 @@ DEFAULT_PROVIDERS = {
     },
 }
 
-DEFAULT_CHAIN = ["dashscope", "nvidia", "openrouter", "zen"]
+DEFAULT_CHAIN = ["dashscope", "groq", "nvidia", "openrouter", "zen"]
 
 DEFAULT_PORT = 8787

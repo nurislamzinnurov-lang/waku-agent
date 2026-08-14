@@ -66,3 +66,29 @@ run once.
   query-or-Not) and `PROMOTE_MAP` for router.json mapping.
 - Channel list lives in `<home>/.waku/keys_hunter.json`; `keys.json` holds
   the findings (`found` list + `seen` dedup hashes).
+
+
+## web-keys: the same hunt, but on websites and GitHub
+
+Companion script `web_keys.py` (same folder, same store/patterns/probes).
+Use when the user wants keys from sites/gists/repos instead of Telegram,
+or says "все сайты", "парсер сайтов", "free keys on github".
+
+```
+python skills/keys-hunter/web_keys.py fetch                 # all tracked sources
+python skills/keys-hunter/web_keys.py fetch <name>          # one source only
+python skills/keys-hunter/web_keys.py add page  <name> <url>       # any web page
+python skills/keys-hunter/web_keys.py add repos <name> <query>     # GitHub repo search
+python skills/keys-hunter/web_keys.py add gists <name>             # latest public gists
+python skills/keys-hunter/web_keys.py sources               # list sources
+python skills/keys-hunter/web_keys.py status                # shared keys.json summary
+```
+
+Source kinds: `page` (fetch URL, strip HTML, scan text), `repos` (GitHub
+search query → READMEs + small root text files), `gists` (latest public
+gists via GitHub API). Config in `<home>/.waku/keys_web.json`.
+
+Limits: unauthenticated GitHub API ≈ 60 req/h — keep per-source limits
+small (default 5). Long full-fetch runs may exceed shell timeouts; fetch
+one source per command. Same disclaimer as channels: public keys may be
+burned — experiments/router pool only, never production.
