@@ -77,7 +77,10 @@ function mdLine(line) {
 let listBuf = [];
 
 function mdToHtml(text) {
-  const lines = String(text).replace(/\r/g, "").split("\n");
+  // [tools used: ...] is working memory for the model (so it doesn't re-run
+  // tools next turn) — never show it as chat content.
+  const raw = String(text).replace(/\s*\[tools used:[\s\S]*$/, "");
+  const lines = raw.replace(/\r/g, "").split("\n");
   const out = [];
   let inCode = false;
   let codeBuf = [];
