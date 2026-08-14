@@ -165,6 +165,65 @@ function addToolBox(t) {
   return el;
 }
 
+/* ------------------------------------------------ shell (tool wrapper)
+   One compact panel per turn instead of a pile of boxes: the panel shows a
+   live counter + the current step while GORD works, and the whole list of
+   steps when clicked. Full bodies are kept only for the last few tools. */
+
+function addToolToShell(sid, t) {
+  const b = bufFor(sid);
+  let shell = b.items[b.items.length - 1];
+  if (!shell || shell.kind !== "shell" || shell.done) {
+    shell = { kind: "shell", tools: [], fulls: [], open: false, done: false };
+    b.items.push(shell);
+  }
+  shell.tools.push({ tool: t.tool, args: t.args || "" });
+  shell.fulls.push(t.full && t.full.trim() ? t.full : (t.preview || ""));
+  if (shell.fulls.length > 3) shell.fulls.splice(0, shell.fulls.length - 3);
+  if (isActive(sid)) renderShell(shell);
+}
+
+function renderShell(shell) {
+  const el = document.createElement("div");
+  el.className = "toolbox shell" + (shell.open ? " open" : "");
+  const last = shell.tools[shell.tools.length - 1];
+  const rows = shell.tools.map((x, i) => {
+    const body = shell.fulls[i] || "…";
+    return `<div class="shell-row">
+        <span class="tb-toggle">▶</span>
+        <span class="tb-name">${esc(x.tool)}</span>
+        <span class="tb-args">${esc(String(x.args).slice(0, 120))}</span>
+        <div class="toolbox-body">${esc(body)}</div>
+      </div>`;
+  }).join("");
+  el.innerHTML =
+    `<div class="toolbox-head shell-head">
+       <span class="tb-toggle">${shell.open ? "▼" : "▶"}</span>
+       <span class="tb-name">Оболочка · инструменты (${shell.tools.length})</span>
+       <span class="tb-args">${shell.done ? "готово" : "работаю: " + esc(last.tool)}</span>
+     </div>
+     <div class="shell-body">${rows}</div>`;
+  el.querySelector(".shell-head").addEventListener("click", () => {
+    shell.open = !shell.open;
+    renderShell(shell);
+  });
+  el.querySelectorAll(".shell-row").forEach((row, i) => {
+    row.addEventListener("click", (e) => {
+      e.stopPropagation();
+      row.classList.toggle("open");
+    });
+  });
+  msgs.querySelectorAll(".toolbox.shell").forEach((n) => n.remove());
+  msgs.appendChild(el);
+  scrollBottom();
+}
+
+function closeShell(sid) {
+  const b = bufFor(sid);
+  const shell = b.items[b.items.length - 1];
+  if (shell && shell.kind === "shell") shell.done = true;
+}
+
 $("#btn-collapse-tools").addEventListener("click", () => {
   document.querySelectorAll(".toolbox.open").forEach((t) => t.classList.remove("open"));
 });
@@ -175,6 +234,7 @@ function renderItem(item) {
   if (item.kind === "msg") return addMsg(item.who, item.html, item.when);
   if (item.kind === "event") return addEvent(item.html);
   if (item.kind === "toolbox") return addToolBox(item.t);
+  if (item.kind === "shell") return renderShell(item);
   if (item.kind === "stream") {
     curMsg = addMsg("gord", mdToHtml(item.html));
     return curMsg;
@@ -939,7 +999,7 @@ function handle(ev) {
       streamTo(sid, ev.full);
       break;
     case "tool":
-      addItemTo(sid, { kind: "toolbox", t: ev });
+      addToolToShell(sid, ev);
       refreshTasksMini(true);
       break;
     case "gate":
@@ -952,11 +1012,13 @@ function handle(ev) {
       addItemTo(sid, { kind: "event", html: `— фолбэк стрима · ${esc(ev.error)}` });
       break;
     case "done":
+      closeShell(sid);
       streamDone(sid);
       if (isActive(sid)) finishBubble();
       loadUsage();
       break;
     case "stopped":
+      closeShell(sid);
       streamDone(sid);
       if (isActive(sid)) {
         finishBubble();

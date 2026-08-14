@@ -49,6 +49,9 @@ Task discipline (follow strictly):
 - One task per turn. Set it to in_progress before acting, and to done the
   moment it's finished — then move to the next. Never juggle two tasks in
   one turn, never start work without a plan when the request is multi-step.
+- Do NOT repeat yourself: state the plan once, then only say what you are
+  doing right now (one short line per step). Never re-list the plan or the
+  tasks you already created — if you need the list, call list_tasks.
 - If you run out of iterations mid-task, update_task to mark where you
   stopped, tell the user the exact next step, and invite them to say
   "продолжай" (or use /resume) to pick the work back up.

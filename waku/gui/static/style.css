@@ -698,6 +698,28 @@ body {
   overflow: hidden;
 }
 
+/* shell: one wrapper per working turn, instead of a pile of tool boxes */
+
+.toolbox.shell .shell-head { cursor: pointer; }
+
+.shell-body { display: none; max-height: 320px; overflow-y: auto; }
+
+.toolbox.shell.open .shell-body { display: block; }
+
+.shell-row {
+  border-top: 1px solid var(--border);
+  padding: 6px 12px 6px 30px;
+  cursor: pointer;
+}
+
+.shell-row:hover { background: var(--element); }
+
+.shell-row .tb-toggle { color: var(--muted); font-size: 10px; margin-right: 6px; }
+
+.shell-row .toolbox-body { display: none; }
+
+.shell-row.open .toolbox-body { display: block; }
+
 .toolbox-head {
   display: flex;
   align-items: center;

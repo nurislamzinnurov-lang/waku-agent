@@ -46,9 +46,19 @@ def _present(tasks: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _norm(title: str) -> str:
+    return " ".join((title or "").lower().split())[:60]
+
+
 def make_tools(home: Path) -> list[Tool]:
     def create_task(title: str, detail: str = "") -> str:
         tasks = _load(home)
+        # anti-duplicate: the model sometimes re-creates the same plan from
+        # memory — if a nearly identical title already exists, point at it
+        for t in tasks:
+            if _norm(t.get("title", "")) == _norm(title) and t.get("status") != "done":
+                return (f"дубликат: задача #{t['id']} уже есть — {t['title'][:80]}. "
+                        "Не создаю копию, работай по ней.")
         tid = _next_id(tasks)
         tasks.append({"id": tid, "title": title.strip() or "(без названия)",
                       "detail": detail.strip(), "status": "todo",

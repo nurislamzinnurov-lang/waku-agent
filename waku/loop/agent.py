@@ -32,6 +32,13 @@ from waku.tools.registry import ToolRegistry
 LoopEvent = dict[str, Any]
 Observer = Callable[[str, LoopEvent], None]
 
+# Parallel chats share one provider: a flood of simultaneous streams trips
+# rate limits and makes every chat slower. One semaphore per process keeps
+# concurrent LLM calls bounded (queue the rest) instead of letting 3+ chats
+# throttle each other.
+import threading
+_PARALLEL = threading.BoundedSemaphore(int(os.getenv("WAKU_MAX_PARALLEL", "3")))
+
 
 @dataclass
 class LoopResult:
@@ -91,18 +98,19 @@ def run_loop(
         notify("ctx_squeeze", {"est_tokens": _est_tokens(), "limit": ctx_limit})
 
     def _call() -> Any:
-        if can_stream:
-            with client.messages.stream(
+        with _PARALLEL:
+            if can_stream:
+                with client.messages.stream(
+                    model=model, system=system, messages=messages,
+                    tools=tools.schemas(), max_tokens=max_tokens,
+                ) as s:
+                    for delta in s.text_stream:
+                        notify("text", {"delta": delta})
+                    return s.get_final_message()
+            return client.messages.create(
                 model=model, system=system, messages=messages,
                 tools=tools.schemas(), max_tokens=max_tokens,
-            ) as s:
-                for delta in s.text_stream:
-                    notify("text", {"delta": delta})
-                return s.get_final_message()
-        return client.messages.create(
-            model=model, system=system, messages=messages,
-            tools=tools.schemas(), max_tokens=max_tokens,
-        )
+            )
 
     for iteration in range(1, max_iterations + 1):
         result.iterations = iteration
