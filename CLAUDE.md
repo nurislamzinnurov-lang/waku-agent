@@ -66,3 +66,22 @@ for its own sake is not.
 
 `make run` · `make voice` · `make dashboard` (7777) · `make trace` (6006) ·
 `make eval` · `make gate` · `make lint` · tests live under `evals/`, not `tests/`
+
+## GORD window (Windows) — recovery commands (2026-08-14)
+
+The "stuck GORD never restarts" bug was fixed and VERIFIED live. Root cause:
+`uv run waku gui` spawns a chain `uv.exe → .venv python → uv-cached python`,
+every link's cmdline contains "waku gui", so single-instance detection kept
+blocking the process's own parents. Now only *foreign old heads* block
+(older than STALE_AGE_S=20s), and --force/--kill tear down whole trees.
+
+- `gord.bat`           → start (blocks politely if another instance runs)
+- `gord.bat force`     → kill all stuck GORD trees, start fresh
+- `gord.bat kill`      → kill all GORD trees, do not start
+- `gord.bat status`    → list running GORD processes
+- menu item [12] in gord-menu.bat wraps the same three commands
+
+Failure evidence lives in `.waku/gui.log` (boot lines, scans, kills) and
+`.waku/gord.pid`. sqlite connect() retries 5x with backoff after force-kills
+(WAL journal enabled; busy_timeout=10000). Do NOT taskkill python.exe blindly
+— it also kills the user's router/scheduler; use the commands above.
