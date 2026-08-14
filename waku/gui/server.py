@@ -37,6 +37,7 @@ import json
 import os
 import subprocess
 import threading
+from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -54,11 +55,14 @@ _cons_lock = threading.Lock()       # ONE consolidation at a time (heavy, LLM)
 _STOPS: dict[str, threading.Event] = {}   # per-session abort events
 _BUSY: dict[str, bool] = {}         # per-session "a turn is running"
 _VIEWS: dict[str, "Waku"] = {}      # per-session brain views (own Session, shared parts)
+MAX_VIEWS = 60                      # memory cap: idle session views get dropped
 _procs: list[subprocess.Popen] = []
 
 # SSE: one rolling buffer + one condition; every live connection keeps its
 # own cursor. Events are tiny JSON dicts, so buffering 2000 is cheap.
-_events: list[dict] = []
+# deque = O(1) evictions; a plain list's pop(0) is O(n) per push once the
+# buffer is full — under a busy stream that adds up on every single token.
+_events: deque[dict] = deque(maxlen=2000)
 _event_cursor = 0
 _event_consumers = set()
 _cond = threading.Condition()
@@ -85,8 +89,7 @@ def push(kind: str, **data) -> None:
     global _event_cursor
     with _cond:
         _events.append({"kind": kind, **data})
-        if len(_events) > 2000:
-            _events.pop(0)
+        if len(_events) == _events.maxlen:   # first drop of the window
             _event_cursor -= 1
         _event_cursor += 1
         _cond.notify_all()
@@ -175,10 +178,18 @@ def _view_for(sid: str):
     """Per-session brain view: the shared client/conn/memory/tools plus a
     Session bound to ONE conversation. Created lazily, cached forever (a view
     only holds memory + sqlite handles, no sockets) -> parallel chats are free
-    once the first turn of each session is running."""
+    once the first turn of each session is running.
+
+    Cached forever, but NOT unbounded: a session used a month ago must not
+    hold its history in RAM for the process lifetime. Past MAX_VIEWS, the
+    least-recently-created half is dropped (views rebuild lazily on next use).
+    """
     with _lock:
         view = _VIEWS.get(sid)
         if view is None:
+            if len(_VIEWS) >= MAX_VIEWS:
+                for old in list(_VIEWS)[: MAX_VIEWS // 2]:
+                    _VIEWS.pop(old, None)
             from waku.app import Waku
             from waku.runtime.session import Session
             base = _waku
@@ -602,10 +613,15 @@ def _history_rows(sid: str, limit: int = 48) -> list[dict]:
 # --------------------------------------------------------------- search
 
 def _search_gord(q: str, limit: int = 15) -> list[dict]:
+    """LIKE scan bounded to the recent window of chat_log: a bare
+    `WHERE content LIKE ?` would walk the ENTIRE log — long sessions with
+    100k+ rows would make every search eat the whole table. Recent rows are
+    the ones a "what did we do" search actually wants."""
     try:
         rows = _waku.conn.execute(
             "SELECT session_id, content, created_at FROM chat_log "
-            "WHERE content LIKE ? ORDER BY created_at DESC LIMIT ?",
+            "WHERE id > (SELECT COALESCE(MAX(id), 0) - 20000 FROM chat_log) "
+            "AND content LIKE ? ORDER BY created_at DESC LIMIT ?",
             (f"%{q}%", limit)).fetchall()
     except Exception:  # BLE001
         return []
@@ -751,8 +767,21 @@ def _tasks_action(body: dict) -> str:
         return f"задача #{tid} удалена"
     return "unknown action (add|set|del)"
 
+_usage_cache: dict = {"mtime": 0, "size": -1, "payload": None}
+
+
 def _usage_payload() -> dict:
+    """Token totals from usage.jsonl — CACHED per file change. The GUI calls
+    this after every turn and on a timer; re-parsing the whole ledger on each
+    call would make long sessions crawl. (mtime, size) fingerprint: a file
+    that hasn't grown since the last parse is served from memory."""
     p = _settings.home / "usage.jsonl"
+    try:
+        st = p.stat()
+    except OSError:
+        return {"rows": 0, "in": 0, "out": 0, "today_in": 0, "today_out": 0}
+    if (_usage_cache["mtime"], _usage_cache["size"]) == (st.st_mtime, st.st_size):
+        return _usage_cache["payload"]
     total_in = total_out = rows = today_in = today_out = 0
     today = datetime.now().strftime("%Y-%m-%d")
     try:
@@ -772,8 +801,10 @@ def _usage_payload() -> dict:
                 today_out += o
     except OSError:
         pass
-    return {"rows": rows, "in": total_in, "out": total_out,
-            "today_in": today_in, "today_out": today_out}
+    payload = {"rows": rows, "in": total_in, "out": total_out,
+               "today_in": today_in, "today_out": today_out}
+    _usage_cache.update(mtime=st.st_mtime, size=st.st_size, payload=payload)
+    return payload
 
 
 # --------------------------------------------------------------- terminal
@@ -889,10 +920,11 @@ class Handler(BaseHTTPRequestHandler):
             while True:
                 with _cond:
                     _cond.wait(timeout=10)
-                    if cursor < 0:               # catch up with the buffer
+                    if cursor < 0:               # first wake: catch up with the buffer
                         cursor = _event_cursor - len(_events)
-                    items = _events[max(0, cursor - _event_cursor + len(_events)):]
-                    cursor += len(items)
+                    want = max(0, _event_cursor - cursor)  # events we haven't sent
+                    items = list(_events)[-want:] if want else []
+                    cursor = _event_cursor
                 for ev in items:
                     self.wfile.write(
                         f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))

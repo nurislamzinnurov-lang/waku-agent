@@ -73,6 +73,12 @@ CREATE TABLE IF NOT EXISTS chat_log (
     session_id TEXT DEFAULT 'default',
     created_at TEXT DEFAULT (datetime('now'))
 );
+
+-- Long-session / many-session workloads make every per-session query scan
+-- the whole chat_log unless there is an index. Sessions are just a label on
+-- rows, so this one index covers history loads, session lists, titles and
+-- per-session counts — the queries that run after every single turn.
+CREATE INDEX IF NOT EXISTS idx_chat_log_session ON chat_log (session_id);
 """
 
 

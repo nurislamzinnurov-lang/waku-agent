@@ -89,13 +89,18 @@ class Memory:
         self.conn.commit()
 
     # ---- sessions (for the dashboard's chat history + "New chat")
-    def session_history(self, session_id: str) -> list[tuple[str, str]]:
+    def session_history(self, session_id: str, limit: int = 200) -> list[tuple[str, str]]:
         """The (user, assistant) exchanges of one past session, in order — used
-        to reload working memory when the user switches back to a conversation."""
+        to reload working memory when the user switches back to a conversation.
+        Only the LAST `limit` exchanges are loaded: opening a multi-day session
+        with tens of thousands of rows must stay instant, and respond() windows
+        the working memory further anyway (history_turns)."""
         rows = self.conn.execute(
-            "SELECT role, content FROM chat_log WHERE session_id = ? ORDER BY id",
-            (session_id,),
+            "SELECT role, content FROM chat_log WHERE session_id = ? "
+            "ORDER BY id DESC LIMIT ?",
+            (session_id, limit * 2),
         ).fetchall()
+        rows.reverse()  # back to chronological for pair assembly
         pairs, pending = [], None
         for r in rows:
             if r["role"] == "user":
@@ -107,28 +112,29 @@ class Memory:
 
     def list_sessions(self) -> list[dict]:
         """One row per conversation: id, first user message (the title), message
-        count, and when it started — newest first."""
+        count, and when it started — newest first. A single query: the title is
+        a correlated subquery over the session_id index, NOT one query per
+        session — the GUI calls this after every turn and with many sessions
+        the old N+1 pattern made the sidebar crawl."""
         rows = self.conn.execute(
-            """SELECT session_id,
+            """SELECT c.session_id,
                       COUNT(*) AS messages,
-                      MIN(created_at) AS started_at,
-                      MAX(created_at) AS last_at
-               FROM chat_log GROUP BY session_id ORDER BY last_at DESC"""
+                      MIN(c.created_at) AS started_at,
+                      MAX(c.created_at) AS last_at,
+                      (SELECT t.content FROM chat_log t
+                        WHERE t.session_id = c.session_id AND t.role = 'user'
+                        ORDER BY t.id LIMIT 1) AS title
+               FROM chat_log c
+               GROUP BY c.session_id
+               ORDER BY last_at DESC"""
         ).fetchall()
-        out = []
-        for r in rows:
-            first = self.conn.execute(
-                "SELECT content FROM chat_log WHERE session_id = ? AND role = 'user' ORDER BY id LIMIT 1",
-                (r["session_id"],),
-            ).fetchone()
-            out.append({
-                "id": r["session_id"],
-                "title": (first["content"][:60] if first else "(empty)"),
-                "messages": r["messages"],
-                "started_at": r["started_at"],
-                "last_at": r["last_at"],
-            })
-        return out
+        return [{
+            "id": r["session_id"],
+            "title": (r["title"][:60] if r["title"] else "(empty)"),
+            "messages": r["messages"],
+            "started_at": r["started_at"],
+            "last_at": r["last_at"],
+        } for r in rows]
 
     def export_markdown(self) -> None:
         """Mirror memory to a human-readable MEMORY.md next to state.db — so the

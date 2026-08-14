@@ -17,8 +17,12 @@ const state = {
 
 /* Every chat keeps its own rendered buffer. SSE events are tagged with a sid;
    an event for a chat you're not looking at still lands in ITS buffer, so
-   switching there shows everything that happened meanwhile. */
-const chatBuf = {};  // sid -> {items:[{kind,html|t|who|when}], stream:{full}|null}
+   switching there shows everything that happened meanwhile. Buffers are
+   capped (CHAT_BUF_MAX): a session running for weeks must not hold endless
+   message DOMs in RAM — past the cap the oldest items are dropped and the
+   chat flag `dropped`, so reopening it reloads the tail from history. */
+const chatBuf = {};  // sid -> {items:[{kind,html|t|who|when}], stream:{full}|null, dropped}
+const CHAT_BUF_MAX = 600;
 
 function activeSid() { return state.session; }
 
@@ -252,7 +256,12 @@ function renderItem(item) {
 }
 
 function addItemTo(sid, item) {
-  bufFor(sid).items.push(item);
+  const b = bufFor(sid);
+  b.items.push(item);
+  if (b.items.length > CHAT_BUF_MAX) {
+    b.items.splice(0, b.items.length - CHAT_BUF_MAX);
+    b.dropped = true;
+  }
   if (isActive(sid)) renderItem(item);
 }
 
@@ -461,7 +470,9 @@ async function openSession(sid) {
   if (sid !== state.session) await post("/api/session", { action: "switch", sid });
   state.session = sid;
   const b = bufFor(sid);
-  if (b.items.length) { renderBuf(sid); return; }
+  if (b.items.length && !b.dropped) { renderBuf(sid); return; }
+  b.items = [];
+  b.dropped = false;
   msgs.innerHTML = "";
   curMsg = typingEl = null;
   try {
@@ -1206,6 +1217,8 @@ loadModelInfo();
 loadUsage();
 refreshAgents();
 connectSSE();
-setInterval(refreshAgents, 3000);
+// agents get live updates via SSE ('agent' events); this interval is only a
+// reconnect safety net — every 3s it hammered /api/agents + network probes
+setInterval(refreshAgents, 30000);
 setInterval(loadUsage, 60000);
 $("#input").focus();
