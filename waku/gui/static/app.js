@@ -313,6 +313,8 @@ function renderBuf(sid) {
 
 let curMsg = null;
 let typingEl = null;
+let typingSince = 0;
+let typingTimer = null;
 
 function startBubble() {
   if (typingEl) typingEl.remove();
@@ -329,13 +331,41 @@ function showTyping() {
   if (!typingEl) {
     typingEl = document.createElement("div");
     typingEl.className = "typing";
-    typingEl.textContent = "GORD печатает…";
+    typingEl.innerHTML =
+      '<span class="td"></span><span class="td"></span><span class="td"></span>' +
+      '<span class="typing-txt">GORD печатает</span>' +
+      '<span class="typing-detail"></span>' +
+      '<span class="typing-elapsed"></span>';
     msgs.appendChild(typingEl);
+  }
+  if (!typingSince) typingSince = Date.now();
+  if (!typingTimer) {
+    typingTimer = setInterval(() => {
+      const el = typingEl && typingEl.querySelector(".typing-elapsed");
+      if (!el) return;
+      const s = Math.floor((Date.now() - typingSince) / 1000);
+      el.textContent = ` · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    }, 1000);
   }
   scrollBottom();
 }
 
+function toolLabel(ev) {
+  const t = ev.tool || "";
+  const args = String(ev.args || ev.preview || "").replace(/\s+/g, " ").trim();
+  return t + (args ? ": " + args.slice(0, 60) : "");
+}
+
+function updateTypingDetail(sid, label) {
+  if (!isActive(sid)) return;
+  showTyping();
+  const el = typingEl && typingEl.querySelector(".typing-detail");
+  if (el) el.textContent = label ? ` · ${label}` : "";
+}
+
 function finishTyping() {
+  if (typingTimer) { clearInterval(typingTimer); typingTimer = null; }
+  typingSince = 0;
   if (typingEl) { typingEl.remove(); typingEl = null; }
 }
 
@@ -1044,6 +1074,7 @@ function handle(ev) {
     case "tool":
       addToolToShell(sid, ev);
       refreshTasksMini(true);
+      updateTypingDetail(sid, toolLabel(ev));
       break;
     case "reset":
       streamReset(sid);
