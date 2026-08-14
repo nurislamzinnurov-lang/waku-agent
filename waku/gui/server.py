@@ -37,12 +37,14 @@ import json
 import os
 import subprocess
 import threading
-from collections import deque
+import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import socket
+
+from waku.gui.sse import push, connect as sse_connect
 
 # ---------------------------------------------------------------- state
 
@@ -58,14 +60,7 @@ _VIEWS: dict[str, "Waku"] = {}      # per-session brain views (own Session, shar
 MAX_VIEWS = 60                      # memory cap: idle session views get dropped
 _procs: list[subprocess.Popen] = []
 
-# SSE: one rolling buffer + one condition; every live connection keeps its
-# own cursor. Events are tiny JSON dicts, so buffering 2000 is cheap.
-# deque = O(1) evictions; a plain list's pop(0) is O(n) per push once the
-# buffer is full — under a busy stream that adds up on every single token.
-_events: deque[dict] = deque(maxlen=2000)
-_event_cursor = 0
-_event_consumers = set()
-_cond = threading.Condition()
+_uptime_started = time.monotonic()  # set at import; /api/health reads it
 
 # agent status cache (stale-while-revalidate, same as the TUI)
 _agents_data: dict = {}
@@ -82,17 +77,6 @@ _check_progress = {"running": False, "done": 0, "total": 0, "up": 0}
 
 _HTML_DIR = Path(__file__).parent / "static"
 _ENV_PATH = Path(".env").resolve()
-
-
-def push(kind: str, **data) -> None:
-    """Append one event and wake every SSE consumer."""
-    global _event_cursor
-    with _cond:
-        _events.append({"kind": kind, **data})
-        if len(_events) == _events.maxlen:   # first drop of the window
-            _event_cursor -= 1
-        _event_cursor += 1
-        _cond.notify_all()
 
 
 def _session_rows() -> list[tuple[str, str, int]]:
@@ -180,6 +164,31 @@ def _render_tool(ev: dict) -> dict:
             "preview": preview, "full": output[:2000]}
 
 
+def _health_payload() -> dict:
+    """Self-diagnosis for the window: is the backend alive, is the DB
+    reachable, is a key set, how long has this instance been up. The
+    Настройки -> Проверить здоровье button shows this instead of the user
+    having to guess why something feels off."""
+    db_ok = False
+    try:
+        _waku.conn.execute("SELECT 1").fetchone()
+        db_ok = True
+    except Exception:  # BLE001: report, never crash the health check itself
+        pass
+    key_env = _key_env_var(_settings.provider)
+    return {
+        "ok": True,
+        "uptime_s": int(time.monotonic() - _uptime_started),
+        "db": db_ok,
+        "busy_sessions": len(_BUSY),
+        "provider": _settings.provider,
+        "model": _settings.model,
+        "small_model": _settings.small_model,
+        "key_env": key_env,
+        "key_set": bool(os.getenv(key_env, "").strip()),
+    }
+
+
 # ---------------------------------------------------------------- turns
 
 def _stop_event(sid: str) -> threading.Event:
@@ -240,10 +249,31 @@ def _run_turn(sid: str, user: str) -> None:
         answering through a plain (non-streaming) call — the exact bug where
         'Стоп' looks dead."""
 
+    # Silence watchdog: if the model produces NO event for a long time (a
+    # hung provider call, a stalled SDK, a dead thread), force-stop the turn
+    # instead of letting the chat show "GORD печатает" forever. The window
+    # gets a readable error, busy is reset by the finally below.
+    last_activity = [time.monotonic()]
+    finished = threading.Event()
+
+    def watchdog() -> None:
+        timeout = _silence_timeout()
+        step = min(5.0, timeout)  # react fast to short timeouts, cheap for long ones
+        while not finished.wait(step):
+            if ev_stop.is_set():
+                return
+            if time.monotonic() - last_activity[0] > timeout:
+                push("error", sid=sid,
+                     error=f"ответ молчал больше {int(timeout // 60)} мин — принудительно остановил. "
+                           "Попробуй ещё раз или смени модель.")
+                ev_stop.set()
+                return
+
     def observer(kind: str, ev: dict) -> None:
         nonlocal full
         if ev_stop.is_set():
             raise StopTurn()
+        last_activity[0] = time.monotonic()  # any event = the turn is alive
         if kind == "text":
             delta = ev.get("delta", "")
             reply_parts.append(delta)
@@ -263,6 +293,7 @@ def _run_turn(sid: str, user: str) -> None:
             push("reset", sid=sid, error=ev.get("error", ""))
 
     try:
+        threading.Thread(target=watchdog, daemon=True).start()
         view = _view_for(sid)
         result = view.respond(user, observer=observer, source="gui",
                               stream=True, db_lock=_db_lock, cons_lock=_cons_lock)
@@ -275,11 +306,22 @@ def _run_turn(sid: str, user: str) -> None:
             push("text", sid=sid, delta=result.reply, full=result.reply)
         push("done", sid=sid)
     finally:
+        finished.set()  # dead man's switch: watchdog must not outlive the turn
         ev_stop.clear()
         with _lock:
             _BUSY[sid] = False
         push("busy", sid=sid, busy=False)
         push("sessions", sessions=_sessions_payload())
+
+
+def _silence_timeout() -> float:
+    """Seconds a turn may produce no events before the watchdog kills it.
+    WAKU_GUI_SILENCE_TIMEOUT overrides; never below 30s (a slow provider may
+    legitimately take a while on the first token)."""
+    try:
+        return max(30.0, float(os.getenv("WAKU_GUI_SILENCE_TIMEOUT", "240")))
+    except ValueError:
+        return 240.0
 
 
 # ---------------------------------------------------------------- agents
@@ -976,24 +1018,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "keep-alive")
         self.end_headers()
-        cursor = -1
-        with _cond:
-            _event_consumers.add(self)
+        conn = sse_connect()
         try:
             while True:
-                with _cond:
-                    _cond.wait(timeout=10)
-                    if cursor < 0:               # first wake: catch up with the buffer
-                        cursor = _event_cursor - len(_events)
-                    want = max(0, _event_cursor - cursor)  # events we haven't sent
-                    if want == 1:
-                        items = (_events[-1],)   # the hot path: one token event —
-                    elif want:                   # avoid copying the whole ring
-                        items = tuple(_events)[-want:]
-                    else:
-                        items = ()
-                    cursor = _event_cursor
-                for ev in items:
+                for ev in conn.tick(timeout=10):
                     self.wfile.write(
                         f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))
                     self.wfile.flush()
@@ -1002,8 +1030,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
         finally:
-            with _cond:
-                _event_consumers.discard(self)
+            conn.close()
 
     # -- routes -----------------------------------------------------
     def do_GET(self) -> None:
@@ -1027,6 +1054,8 @@ class Handler(BaseHTTPRequestHandler):
                 "model": _settings.model, "provider": _settings.provider,
                 "small_model": _settings.small_model,
             })
+        elif path == "/api/health":
+            self._json(_health_payload())
         elif path == "/api/model":
             self._json(_model_payload())
         elif path == "/api/key":

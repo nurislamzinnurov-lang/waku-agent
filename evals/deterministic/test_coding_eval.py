@@ -16,8 +16,10 @@ from waku.ops import coding_eval as ce
 _TRUE = shutil.which("true") or sys.executable  # no-op success binary: /usr/bin/true
 # on POSIX, or the current interpreter on Windows (exit 0, prints nothing)
 # verify commands name python3, which doesn't exist on Windows — run them on
-# the interpreter actually executing the tests
-PY = sys.executable
+# the interpreter actually executing the tests. The exe is quoted: a Python
+# installed under "C:\Program Files\..." (or any space-containing path) would
+# otherwise make cmd run `C:\Program` and exit 1 — a verify that never verifies.
+PY = f'"{sys.executable}"'
 
 
 def _stub_pi(monkeypatch):

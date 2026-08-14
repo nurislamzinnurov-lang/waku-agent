@@ -32,7 +32,22 @@ from waku.gui import server
 from waku.app import Waku
 from waku.db import connect
 
-import webview
+try:
+    import webview
+except ImportError:
+    # The single most common "window won't start" cause is a venv without
+    # the [gui] extra. A bare ImportError here would kill the boot with a
+    # traceback and an empty .waku/gui.log — exactly the silent failure the
+    # window was hardened against. Say what to do, in the console AND the log.
+    msg = ("webview не установлен — запусти:  uv sync --extra gui\n"
+           "затем открой окно:  gord.bat")
+    print("[GORD] " + msg)
+    try:
+        with _log_path().open("a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} boot: {msg}\n")
+    except Exception:  # BLE001
+        pass
+    sys.exit(2)
 
 GUI_BOOT_TIMEOUT_S = 45
 STALE_AGE_S = 20  # a GORD head older than this at boot is a foreign instance
@@ -42,9 +57,19 @@ def _log_path() -> Path:
     return load_settings().ensure_home() / "gui.log"
 
 
+_log_rotated = [False]  # rotate once per process: >1MB at first write -> gui.log.1
+
+
 def _log(line: str) -> None:
     try:
-        with _log_path().open("a", encoding="utf-8") as f:
+        p = _log_path()
+        if not _log_rotated[0]:
+            _log_rotated[0] = True
+            if p.exists() and p.stat().st_size > 1_000_000:
+                bak = p.with_name(p.name + ".1")  # gui.log.1, keep one backup
+                bak.unlink(missing_ok=True)
+                p.rename(bak)
+        with p.open("a", encoding="utf-8") as f:
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}\n")
     except Exception:  # BLE001 — logging must never crash the boot
         pass
@@ -302,7 +327,13 @@ def _boot_gui() -> None:
     settings = load_settings()
     settings.ensure_home()
 
-    conn = connect(settings.home, check_same_thread=False)
+    try:
+        conn = connect(settings.home, check_same_thread=False)
+    except Exception as exc:  # BLE001: a dead DB must fail loudly, not silently
+        _log(f"boot: state.db connect failed: {exc}")
+        print(f"[GORD] не удалось открыть state.db: {exc}")
+        print("[GORD] закрой все процессы GORD (gord.bat kill) и попробуй снова.")
+        sys.exit(4)
     waku = Waku(settings=settings, conn=conn)
     waku.session.session_id = "default"
 

@@ -1,0 +1,219 @@
+"""OFFLINE checks for the GORD window backend (waku/gui): the SSE ring that
+carries every chat event, the health self-diagnosis, and the silence
+watchdog that force-stops a turn which stopped producing events.
+
+No network, no window, no real turn: the ring and the health payload are
+pure functions; the watchdog is exercised through a tiny fake responder.
+Born from the "window hangs / chats die silently" bug family — each of these
+once looked like an un-debuggable black box and now has a 0/1 check.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from waku.gui import server
+from waku.gui import sse
+
+
+# --------------------------------------------------------------- SSE ring
+
+@pytest.fixture(autouse=True)
+def clean_ring():
+    """Every test starts with an empty ring so cursors are predictable."""
+    with sse._cond:
+        sse._events.clear()
+        sse._cursor = 0
+        sse._consumers.clear()
+    yield
+    with sse._cond:
+        sse._events.clear()
+        sse._cursor = 0
+        sse._consumers.clear()
+
+
+def test_push_appends_tagged_event():
+    sse.push("text", sid="s1", delta="hi", full="hi")
+    with sse._cond:
+        assert len(sse._events) == 1
+        assert sse._events[-1] == {"kind": "text", "sid": "s1", "delta": "hi", "full": "hi"}
+
+
+def test_connection_receives_events_in_order():
+    sse.push("busy", sid="s1", busy=True)
+    conn = sse.connect()
+    got = conn.tick(timeout=0.05)
+    assert [e["kind"] for e in got] == ["busy"]
+    assert got[0]["sid"] == "s1"
+    sse.push("text", sid="s1", delta="a", full="a")
+    sse.push("text", sid="s1", delta="b", full="ab")
+    assert [e["delta"] for e in conn.tick(timeout=0.05)] == ["a", "b"]
+    assert conn.tick(timeout=0.05) == ()
+    conn.close()
+
+
+def test_new_connection_catches_up_from_the_oldest_buffered_event():
+    """A reconnect must never lose what already happened while it was down:
+    the first tick returns the whole tail, not just events after open()."""
+    sse.push("tool", sid="s1", tool="bash")
+    sse.push("text", sid="s1", delta="x", full="x")
+    conn = sse.connect()
+    got = conn.tick(timeout=0.05)
+    assert [e["kind"] for e in got] == ["tool", "text"]
+    conn.close()
+
+
+def test_closed_connection_stops_receiving():
+    conn = sse.connect()
+    conn.tick(timeout=0.05)
+    conn.close()
+    sse.push("done", sid="s1")
+    assert conn.tick(timeout=0.05) == ()  # no exception, just nothing
+
+
+def test_ring_drops_oldest_past_capacity():
+    for i in range(sse.MAX_EVENTS + 10):
+        sse.push("text", sid="s1", delta=str(i), full=str(i))
+    with sse._cond:
+        assert len(sse._events) == sse.MAX_EVENTS
+    conn = sse.connect()
+    got = conn.tick(timeout=0.05)
+    # the first 10 events were evicted; the tail is fully delivered
+    assert got[0]["delta"] == "10"
+    assert got[-1]["delta"] == str(sse.MAX_EVENTS + 9)
+    conn.close()
+
+
+# ------------------------------------------------------------ health
+
+class _FakeConn:
+    """A conn whose execute() is healthy, or raises when told to."""
+
+    def __init__(self, broken=False):
+        self.broken = broken
+
+    def execute(self, sql):
+        if self.broken:
+            raise RuntimeError("database is locked")
+        class _Row:
+            def fetchone(self):
+                return (1,)
+        return _Row()
+
+
+class _FakeSettings:
+    provider = "dashscope"
+    model = "qwen3.8-max"
+    small_model = "qwen-flash"
+
+
+def test_health_payload_reports_db_and_key(monkeypatch):
+    server._waku = type("W", (), {"conn": _FakeConn()})()
+    server._settings = _FakeSettings()
+    monkeypatch.setenv("DASHSCOPE_API_KEYS", "sk-test-123")
+    h = server._health_payload()
+    assert h["ok"] is True
+    assert h["db"] is True
+    assert h["key_set"] is True
+    assert h["key_env"] == "DASHSCOPE_API_KEYS"
+    assert h["model"] == "qwen3.8-max"
+    assert h["uptime_s"] >= 0
+
+
+def test_health_payload_survives_a_broken_db(monkeypatch):
+    server._waku = type("W", (), {"conn": _FakeConn(broken=True)})()
+    server._settings = _FakeSettings()
+    monkeypatch.delenv("DASHSCOPE_API_KEYS", raising=False)
+    h = server._health_payload()
+    assert h["db"] is False
+    assert h["key_set"] is False
+    assert h["ok"] is True  # health check itself never crashes
+
+
+# -------------------------------------------------------- silence watchdog
+
+def test_watchdog_kills_a_silent_turn(monkeypatch):
+    """A turn that emits nothing must be force-stopped after the silence
+    timeout, with a readable error pushed to the window."""
+    server._BUSY = {}
+    server._STOPS = {}
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "30")
+
+    events = []
+    sid = "s-watchdog"
+
+    def fake_respond(user, **kw):
+        # a silently hung responder: waits forever, never calls observer
+        observer = kw["observer"]
+        time.sleep(10)
+        return type("R", (), {"reply": "too late"})()
+
+    monkeypatch.setattr(server, "_silence_timeout", lambda: 1.0)  # test wants fast
+
+    view = type("V", (), {"respond": staticmethod(fake_respond)})()
+    monkeypatch.setattr(server, "_view_for", lambda s: view)
+    monkeypatch.setattr(server, "_session_rows", lambda: [])
+    monkeypatch.setattr(server, "_sessions_payload", lambda: [])
+
+    import threading
+    t = threading.Thread(target=server._run_turn, args=(sid, "ping"))
+    t.start()
+    deadline = time.monotonic() + 15  # fake_respond sleeps 10s before it returns
+    while time.monotonic() < deadline:
+        with sse._cond:
+            events = list(sse._events)
+        if any(e.get("kind") == "error" for e in events) and \
+           any(e.get("kind") == "busy" for e in events):
+            break
+        time.sleep(0.05)
+    t.join(timeout=1)
+
+    kinds = [e.get("kind") for e in events]
+    assert "error" in kinds
+    err = next(e for e in events if e.get("kind") == "error")
+    assert "молчал" in err["error"]
+    assert "busy" in [e.get("kind") for e in events]  # busy was reset
+    assert server._BUSY.get(sid, False) is False
+
+
+def test_watchdog_stays_quiet_while_events_flow(monkeypatch):
+    """The watchdog must NOT fire on a busy-but-alive turn (events keep
+    coming); it only kills total silence."""
+    server._BUSY = {}
+    server._STOPS = {}
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "30")
+
+    sid = "s-alive"
+
+    def fake_respond(user, **kw):
+        observer = kw["observer"]
+        for i in range(6):  # an event every 0.5s for 3s < 30s timeout
+            observer("text", {"delta": "x", "full": "x" * (i + 1)})
+            time.sleep(0.5)
+        return type("R", (), {"reply": "ok"})()
+
+    view = type("V", (), {"respond": staticmethod(fake_respond)})()
+    monkeypatch.setattr(server, "_view_for", lambda s: view)
+    monkeypatch.setattr(server, "_session_rows", lambda: [])
+    monkeypatch.setattr(server, "_sessions_payload", lambda: [])
+
+    import threading
+    t = threading.Thread(target=server._run_turn, args=(sid, "ping"))
+    t.start()
+    t.join(timeout=12)
+    assert not t.is_alive()
+    with sse._cond:
+        kinds = [e.get("kind") for e in sse._events]
+    assert "error" not in kinds
+    assert "done" in kinds
+
+
+def test_silence_timeout_is_clamped_and_overridable(monkeypatch):
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "3")
+    assert server._silence_timeout() == 30.0  # never below the floor
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "abc")
+    assert server._silence_timeout() == 240.0  # garbage -> default
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "500")
+    assert server._silence_timeout() == 500.0
