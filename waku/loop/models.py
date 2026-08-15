@@ -362,13 +362,13 @@ class OpenAICompatClient:
             content=blocks,
         )
 
-    def _stream(self, *, model, messages, max_tokens, system=None, tools=None):
+    def _stream(self, *, model, messages, max_tokens, system=None, tools=None, on_open=None):
         """Anthropic-shaped streaming over an OpenAI chat.completions stream —
         same two-format bridge as _create, but yielding text as it arrives.
         Used by the loop when stream=True (e.g. the dashboard's live chat)."""
         kwargs = self._to_openai(
             model=model, messages=messages, max_tokens=max_tokens, system=system, tools=tools)
-        return _OpenAIStream(self, kwargs)
+        return _OpenAIStream(self, kwargs, on_open=on_open)
 
 
 class _OpenAIStream:
@@ -376,9 +376,12 @@ class _OpenAIStream:
     .text_stream for text deltas, then .get_final_message() for the assembled
     Anthropic-shaped response (text + reassembled tool calls + usage)."""
 
-    def __init__(self, client: OpenAICompatClient, kwargs: dict):
+    def __init__(self, client: OpenAICompatClient, kwargs: dict, on_open=None):
         self._client = client
         self._kwargs = kwargs
+        self._on_open = on_open   # called with the live SDK stream object,
+        #                          # so a Stop can close() it from another
+        #                          # thread and break the network wait NOW
         self._text: list[str] = []
         self._tools: dict[int, dict] = {}   # index → {id, name, args}
         self._usage = None
@@ -393,6 +396,8 @@ class _OpenAIStream:
     def text_stream(self):
         stream = self._client._call(
             self._kwargs, stream=True, stream_options={"include_usage": True})
+        if self._on_open:
+            self._on_open(stream)
         for chunk in stream:
             if getattr(chunk, "usage", None):
                 self._usage = chunk.usage

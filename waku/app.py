@@ -52,8 +52,7 @@ class Waku:
                 source: str = "cli", stream: bool = False,
                 db_lock: threading.Lock | None = None,
                 cons_lock: threading.Lock | None = None) -> LoopResult:
-        """One full turn: assemble working memory → run the loop → persist.
-        `source` tags which gateway the message arrived through (cli / voice /
+        """One full turn: assemble working memory → run the loop → persist.        `source` tags which gateway the message arrived through (cli / voice /
         telegram / dashboard), so the unified chat can show its origin.
         `stream=True` streams the reply text token by token to the observer.
         `db_lock` serializes the chat-log WRITE across parallel turns, so
@@ -67,11 +66,15 @@ class Waku:
         # capture the gate decision as it flows by, so we can persist it with
         # the turn (the reopened-thread telemetry the dashboard shows live)
         import time
+        from contextlib import nullcontext
         captured: dict = {}
+        draft_parts: list[str] = []  # streamed text, saved as a draft on abort
 
         def _capture(kind, ev):
             if kind == "gate":
                 captured["gate"] = {"decision": ev.get("decision"), "reason": ev.get("reason")}
+            elif kind == "text":
+                draft_parts.append(ev.get("delta", ""))
         notify = compose(observer, self.tracer.event, _capture)
         t0 = time.perf_counter()
 
@@ -89,17 +92,38 @@ class Waku:
                 window = self.settings.history_turns * 2
                 messages = self.session.history[-window:] + [{"role": "user", "content": user_message}]
 
-                result = run_loop(
-                    client=self.client,
-                    model=self.settings.model,
-                    system=system,
-                    messages=messages,
-                    tools=self.tools,
-                    max_iterations=self.settings.max_iterations,
-                    max_tokens=self.settings.max_tokens,
-                    observer=notify,
-                    stream=stream,
-                )
+                try:
+                    result = run_loop(
+                        client=self.client,
+                        model=self.settings.model,
+                        system=system,
+                        messages=messages,
+                        tools=self.tools,
+                        max_iterations=self.settings.max_iterations,
+                        max_tokens=self.settings.max_tokens,
+                        observer=notify,
+                        stream=stream,
+                    )
+                except BaseException:
+                    # A turn interrupted mid-work (Stop, watchdog) must NOT lose
+                    # what it already produced: whatever the observer streamed
+                    # lives in result-less limbo — persist the partial text the
+                    # turn had generated so "продолжай" can pick it up.
+                    try:
+                        partial = "".join(draft_parts)
+                        if partial.strip():
+                            ctx = db_lock if db_lock is not None else nullcontext()
+                            with ctx:
+                                self.session.add_exchange(
+                                    user_message, partial + "\n\n[ход прерван — это черновик, "
+                                    "скажи «продолжай»]", tool_calls=[], source=source,
+                                    meta={"gate": captured.get("gate"), "iterations": 0,
+                                          "latency_ms": 0, "tools": [], "draft": True,
+                                          "model": self.settings.model,
+                                          "provider": self.settings.provider})
+                    except Exception:  # BLE001 — saving a draft is best-effort
+                        pass
+                    raise
 
                 # Long-run guard: a multi-step task that hits the iteration limit
                 # is NOT lost — its goal and progress are saved to longrun.json so

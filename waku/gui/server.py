@@ -55,7 +55,9 @@ _lock = threading.Lock()            # short critical sections (busy maps, views)
 _db_lock = threading.Lock()         # serialize chat-log writes
 _cons_lock = threading.Lock()       # ONE consolidation at a time (heavy, LLM)
 _STOPS: dict[str, threading.Event] = {}   # per-session abort events
+_STREAMS: dict[str, Any] = {}             # per-session live SDK stream (closed on Stop)
 _BUSY: dict[str, bool] = {}         # per-session "a turn is running"
+_PENDING_TITLES: dict[str, str] = {}  # sid -> first message, shown in sidebar instantly
 _VIEWS: dict[str, "Waku"] = {}      # per-session brain views (own Session, shared parts)
 MAX_VIEWS = 60                      # memory cap: idle session views get dropped
 _procs: list[subprocess.Popen] = []
@@ -160,13 +162,24 @@ def _sessions_payload() -> list[dict]:
     titles = _titles()
     now = datetime.now()  # one clock read for the whole sidebar, not per row
     out = []
+    known: set[str] = set()
     for s in _waku.memory.list_sessions():  # already LIMIT 40 in SQL
         sid = s["id"]
+        known.add(sid)
         title = titles.get(sid) or _short_title(s["title"] if s["title"] != "(empty)" else sid)
         out.append({"id": sid, "title": title, "when": _fmt_when(s["last_at"] or "", now),
                     "count": s["messages"], "current": sid == _waku.session.session_id,
                     "last_at": s["last_at"] or ""})
-    return out
+    # A chat the user just asked about exists in _BUSY before its first row
+    # lands in chat_log (persist happens when the turn ends) — show it in the
+    # sidebar IMMEDIATELY instead of after the whole answer completes.
+    pending = [{"id": sid, "title": t, "when": "сейчас", "count": 0,
+                "current": sid == _waku.session.session_id, "last_at": ""}
+               for sid, t in _PENDING_TITLES.items() if sid not in known]
+    for sid in list(_PENDING_TITLES):
+        if sid in known:
+            del _PENDING_TITLES[sid]  # the DB row now owns this chat
+    return pending + out
 
 
 def _render_tool(ev: dict) -> dict:
@@ -304,6 +317,12 @@ def _run_turn(sid: str, user: str) -> None:
             # the new stream replace it (no doubled messages)
             reply_parts.clear()
             push("reset", sid=sid, error=ev.get("error", ""))
+        elif kind == "stream_open":
+            # the live SDK stream object, so /api/stop can close() it from
+            # another thread and break the network wait IMMEDIATELY instead
+            # of waiting for the provider to answer or time out
+            with _lock:
+                _STREAMS[sid] = ev.get("stream")
 
     try:
         threading.Thread(target=watchdog, daemon=True).start()
@@ -329,11 +348,41 @@ def _run_turn(sid: str, user: str) -> None:
         ev_stop.clear()
         with _lock:
             _BUSY[sid] = False
+            _STREAMS.pop(sid, None)
         push("busy", sid=sid, busy=False)
         try:
             push("sessions", sessions=_sessions_payload())
         except Exception:  # BLE001: a broken sidebar must not eat the turn's end
             pass
+
+
+def _abort_turn(sid: str) -> bool:
+    """Request an immediate stop of a running turn: flag it AND close its
+    live stream so a thread stuck waiting on the network raises right away
+    (the observer sees the flag and aborts) instead of waiting out the
+    provider. Returns True if a turn was actually running for this sid."""
+    with _lock:
+        ev = _STOPS.get(sid)
+        s = _STREAMS.get(sid)
+    if ev is not None:
+        # NO instant busy reset here: the worker's finally block owns
+        # `busy=False`, so the Stop button stays active until the turn
+        # thread is REALLY done (SDK unwind included). Clearing it
+        # early lets a new turn race the dying one — the old "Stop
+        # doesn't work" mess.
+        ev.set()
+    if s is not None:
+        # break the network wait NOW: closing the live stream from
+        # this thread makes the reading thread raise immediately, the
+        # observer then sees the stop flag and aborts the turn. This
+        # is what makes Stop feel instant even mid-long-token-wait.
+        try:
+            s.close()
+        except Exception:  # BLE001 — the stream may already be dead
+            pass
+        with _lock:
+            _STREAMS.pop(sid, None)
+    return ev is not None
 
 
 def _silence_timeout() -> float:
@@ -1165,21 +1214,14 @@ class Handler(BaseHTTPRequestHandler):
                                 "error": "в этом чате GORD ещё отвечает — дождись или нажми Стоп"})
                     return
                 _BUSY[sid] = True
+                _PENDING_TITLES[sid] = _short_title(text)
             push("busy", sid=sid, busy=True)
+            push("sessions", sessions=_sessions_payload())  # the chat appears NOW
             threading.Thread(target=_run_turn, args=(sid, text), daemon=True).start()
             self._json({"ok": True})
         elif path == "/api/stop":
             sid = (body.get("sid") or _waku.session.session_id).strip() or "default"
-            with _lock:
-                ev = _STOPS.get(sid)
-            if ev is not None:
-                # NO instant busy reset here: the worker's finally block owns
-                # `busy=False`, so the Stop button stays active until the turn
-                # thread is REALLY done (SDK unwind included). Clearing it
-                # early lets a new turn race the dying one — the old "Stop
-                # doesn't work" mess.
-                ev.set()
-            self._json({"ok": True})
+            self._json({"ok": _abort_turn(sid)})
         elif path == "/api/session":
             action = body.get("action")
             if action == "new":

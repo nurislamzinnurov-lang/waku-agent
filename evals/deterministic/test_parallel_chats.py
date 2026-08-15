@@ -173,3 +173,91 @@ def test_parallel_chats_reload_correct_history(parallel_env):
     c2 = server._history_rows(sid2)
     assert c1[0]["content"] == "история-а"
     assert c2[0]["content"] == "история-б"
+
+
+# ------------------------------------------------------------ stop
+
+class _StuckStream:
+    """A stream that hangs "in the network" until close() breaks it — the
+    exact case where Stop used to feel dead: the flag was set, but nobody
+    was there to read it."""
+
+    def __init__(self, on_open):
+        self._on_open = on_open
+        self._closed = threading.Event()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def close(self):
+        self._closed.set()
+
+    @property
+    def text_stream(self):
+        self._on_open(self)  # register ourselves as the live stream
+        while not self._closed.wait(0.02):
+            pass  # stuck until Stop closes the connection
+        raise RuntimeError("connection closed by stop")
+
+    def get_final_message(self):
+        raise RuntimeError("never finished")
+
+
+class _StuckClient:
+    def __init__(self):
+        self.messages = type("M", (), {"create": self._create, "stream": self._stream})()
+
+    def _stream(self, **kwargs):
+        return _StuckStream(kwargs.get("on_open"))
+
+    def _create(self, **kwargs):
+        raise RuntimeError("stop must abort before the fallback call")
+
+
+@pytest.fixture
+def stuck_env(tmp_path, monkeypatch):
+    app = make_waku(tmp_path, client=_StuckClient(), consolidate_every=10_000)
+    from waku.db import connect
+    app.conn = connect(tmp_path, check_same_thread=False)
+    app.memory.conn = app.conn
+    old_waku, old_settings = server._waku, server._settings
+    old_views, old_busy, old_stops, old_streams = (
+        server._VIEWS, server._BUSY, server._STOPS, server._STREAMS)
+    server._waku = app
+    server._settings = app.settings
+    server._VIEWS, server._BUSY, server._STOPS, server._STREAMS = {}, {}, {}, {}
+    monkeypatch.setattr(server, "_session_rows", lambda: [])
+    monkeypatch.setattr(server, "_titles", lambda: {})
+    yield app
+    server._VIEWS, server._BUSY, server._STOPS, server._STREAMS = (
+        old_views, old_busy, old_stops, old_streams)
+    server._waku, server._settings = old_waku, old_settings
+
+
+def test_stop_closes_a_stuck_stream_immediately(stuck_env):
+    """Stop must not wait for the provider: closing the live stream breaks
+    the network wait, the turn ends with 'stopped' in well under a second."""
+    sid = "stop-1"
+    t = threading.Thread(target=server._run_turn, args=(sid, "долгий вопрос"), daemon=True)
+    t.start()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and sid not in server._STREAMS:
+        time.sleep(0.02)
+    assert sid in server._STREAMS, "the stream was never registered"
+
+    started = time.monotonic()
+    assert server._abort_turn(sid) is True
+    t.join(timeout=5)
+    elapsed = time.monotonic() - started
+
+    assert not t.is_alive(), "turn thread did not die after Stop"
+    assert elapsed < 3, f"Stop took {elapsed:.2f}s — must be instant"
+    with sse._cond:
+        events = list(sse._events)
+    kinds = [e["kind"] for e in events if e.get("sid") == sid]
+    assert "stopped" in kinds, f"no stopped event: {kinds}"
+    assert "busy" in kinds
+    assert server._BUSY.get(sid, False) is False

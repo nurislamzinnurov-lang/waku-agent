@@ -116,6 +116,7 @@ def run_loop(
                     with client.messages.stream(
                         model=model, system=system, messages=messages,
                         tools=tool_schemas, max_tokens=max_tokens,
+                        on_open=lambda s: notify("stream_open", {"stream": s}),
                     ) as s:
                         for delta in s.text_stream:
                             notify("text", {"delta": delta})

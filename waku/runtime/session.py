@@ -11,6 +11,8 @@ away. What persists lives in waku/memory. Working memory =
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from waku.config import Settings
 
 DEFAULT_SOUL = """\
@@ -65,6 +67,25 @@ Task discipline (follow strictly):
 
 
 _SOUL_CACHE: dict = {"mtime": 0, "size": -1, "text": ""}
+_CODE_MAP_CACHE: dict = {"mtime": 0, "size": -1, "text": ""}
+_CODE_MAP_PATH = Path(__file__).resolve().parents[1] / "code_map.md"
+
+
+def load_code_map() -> str:
+    """The repository's own file map (waku/code_map.md), injected into the
+    system prompt so the agent stops guessing paths — it used to hunt for
+    files that don't exist (waku/cli.py) and burn its iteration budget on
+    recon. Same mtime-based cache as the soul."""
+    try:
+        st = _CODE_MAP_PATH.stat()
+        fp = (st.st_mtime, st.st_size)
+        if fp == _CODE_MAP_CACHE["mtime"]:
+            return _CODE_MAP_CACHE["text"]
+        text = _CODE_MAP_PATH.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    _CODE_MAP_CACHE.update(mtime=fp, text=text)
+    return text
 
 
 def load_soul(settings: Settings) -> str:
@@ -105,7 +126,7 @@ class Session:
         parts = [load_soul(self.settings),
                  TASK_DISCIPLINE,
                  f"\nRight now it is {now:%A, %Y-%m-%d %H:%M} ({now:%Z}, UTC{now:%z}).",
-                 # the agent should know its own brain — "what model are you?"
+                 f"\n## КАРТА КОДА (читай перед поиском файлов)\n{load_code_map()}",                 # the agent should know its own brain — "what model are you?"
                  # is the first question every curious user asks
                  (f"Your model: you are running on '{self.settings.model}' via the "
                  f"'{self.settings.provider}' provider, inside Waku, a local-first "
