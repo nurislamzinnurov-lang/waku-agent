@@ -6,6 +6,7 @@ session → loop. If you want to understand the repo in one place, start here.
 
 from __future__ import annotations
 
+import os
 import threading
 
 from waku.config import Settings, load_settings
@@ -93,17 +94,34 @@ class Waku:
                 messages = self.session.history[-window:] + [{"role": "user", "content": user_message}]
 
                 try:
-                    result = run_loop(
-                        client=self.client,
-                        model=self.settings.model,
-                        system=system,
-                        messages=messages,
-                        tools=self.tools,
-                        max_iterations=self.settings.max_iterations,
-                        max_tokens=self.settings.max_tokens,
-                        observer=notify,
-                        stream=stream,
-                    )
+                    # Long tasks used to die at the iteration limit with
+                    # "скажи продолжай" — now the turn CONTINUES automatically:
+                    # run_loop mutates `messages` in place, so a second round
+                    # picks up the working memory exactly where the first hit
+                    # the cap (same user message, no re-planning). The user
+                    # sees one continuous job instead of a stopped one.
+                    max_rounds = max(1, int(os.getenv("WAKU_MAX_ROUNDS", "4")))
+                    result = None
+                    used_up = False
+                    for _rnd in range(1, max_rounds + 1):
+                        result = run_loop(
+                            client=self.client,
+                            model=self.settings.model,
+                            system=system,
+                            messages=messages,
+                            tools=self.tools,
+                            max_iterations=self.settings.max_iterations,
+                            max_tokens=self.settings.max_tokens,
+                            observer=notify,
+                            stream=stream,
+                        )
+                        if result.iterations < self.settings.max_iterations or not result.tool_calls:
+                            break  # the model finished on its own — done
+                        if _rnd == max_rounds:
+                            used_up = True  # every round exhausted — checkpoint it
+                        else:
+                            notify("continue", {"round": _rnd,
+                                                "note": "лимит шагов — продолжаю без остановки"})
                 except BaseException:
                     # A turn interrupted mid-work (Stop, watchdog) must NOT lose
                     # what it already produced: whatever the observer streamed
@@ -125,17 +143,18 @@ class Waku:
                         pass
                     raise
 
-                # Long-run guard: a multi-step task that hits the iteration limit
-                # is NOT lost — its goal and progress are saved to longrun.json so
-                # `waku resume` (or the Tasks tab) can continue the work.
-                if result.iterations >= self.settings.max_iterations and result.tool_calls:
+                # Long-run guard: only when EVERY round is exhausted (a single
+                # cap hit is just an internal continue) the job is checkpointed
+                # so `waku resume` (or the Tasks tab) can carry on the work.
+                if used_up:
                     from waku.ops.longrun import save as checkpoint_save
 
                     done = [f"{c['tool']}({c['args']}) -> {c['output'][:200]}" for c in result.tool_calls[-3:]]
                     checkpoint_save(self.settings.home, goal=user_message, done=done,
-                                    notes="упёрся в лимит итераций, задача не завершена")
-                    result.reply += ("\n\n[автосохранение] Я упёрся в лимит шагов — прогресс сохранён "
-                                     "в чекпойнт. Продолжу с того места: `waku resume` (или /resume).")
+                                    notes="исчерпаны все раунды итераций, задача не завершена")
+                    if "лимит шагов" not in result.reply:
+                        result.reply += ("\n\n[автосохранение] Прогресс сохранён в чекпойнт — "
+                                         "скажи «продолжай» или открой вкладку «Задачи».")
 
                 def _status(out: str) -> str:
                     low = (out or "").lower()

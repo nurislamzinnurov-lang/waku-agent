@@ -1333,6 +1333,7 @@ function handle(ev) {
       addToolToShell(sid, ev);
       refreshTasksMini(true);
       updateTypingDetail(sid, toolLabel(ev));
+      addItemTo(sid, { kind: "event", html: `— ${esc(toolLabel(ev))}` });
       break;
     case "reset":
       streamReset(sid);

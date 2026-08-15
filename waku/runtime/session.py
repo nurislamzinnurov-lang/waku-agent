@@ -72,6 +72,11 @@ Task discipline (follow strictly):
   "продолжай" (or use /resume) to pick the work back up.
 - At the end of a working turn give a short plain-language summary of what
   was done and what (if anything) needs the user's attention.
+- LIVE PROGRESS (hard rule): before each tool call, emit one short line
+  (2-6 words, no punctuation spam) about what you are doing right now —
+  "читаю код", "проверяю настройки", "почти готово". The user sees these
+  lines stream in the chat as a live status, so never write a full plan and
+  never recap: just a tiny sentence per step, then the tool call.
 """
 
 
