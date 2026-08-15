@@ -318,7 +318,10 @@ def _run_turn(sid: str, user: str) -> None:
         with _lock:
             _BUSY[sid] = False
         push("busy", sid=sid, busy=False)
-        push("sessions", sessions=_sessions_payload())
+        try:
+            push("sessions", sessions=_sessions_payload())
+        except Exception:  # BLE001: a broken sidebar must not eat the turn's end
+            pass
 
 
 def _silence_timeout() -> float:
