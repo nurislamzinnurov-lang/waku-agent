@@ -16,6 +16,7 @@ Usage:
     python web_keys.py add page  <name> <url>   # track a web page
     python web_keys.py add repos <name> <query> # GitHub repo search query
     python web_keys.py add gists <name>         # latest public gists
+    python web_keys.py discover                 # auto-find sources (GitHub)
     python web_keys.py sources                  # list tracked sources
     python web_keys.py status                   # keys.json summary
     python web_keys.py check [--base URL]       # ping found keys (delegates)
@@ -32,7 +33,6 @@ import json
 import re
 import sys
 import time
-import types
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -49,6 +49,21 @@ DEFAULT_SOURCES = [
     {"name": "free-openai-repos", "kind": "repos", "query": "free openai api key", "limit": 5},
     {"name": "public-gists", "kind": "gists", "limit": 20},
 ]
+
+# Queries used by `discover` to find key-dropping repos automatically.
+DISCOVER_QUERIES = [
+    "free api keys",
+    "free llm api keys",
+    "free openai api key",
+    "free groq api key",
+    "free deepseek api key",
+    "free anthropic api key",
+    "awesome free llm apis",
+    "free ai api keys",
+    "llm free credits",
+    "api key free tier list",
+]
+RELEVANT_RE = re.compile(r"(?i)(free|trial|key|llm|\bapi\b|credit|awesome|promo)")
 
 
 def http_get(url: str, timeout: float = 25.0, accept: str | None = None) -> str:
@@ -222,10 +237,69 @@ def cmd_add(args, store: kh.Store, cfg: dict, home: Path) -> int:
     return 0
 
 
+def cmd_discover(args, store: kh.Store, cfg: dict, home: Path) -> int:
+    """Auto-find key-dropping sources via GitHub repo search.
+
+    For each candidate repo, track its README as a `page` source (cheap:
+    one request per fetch). Dedupes against everything already tracked.
+    """
+    sources = cfg.setdefault("sources", [])
+    known_urls = {s.get("url") for s in sources}
+    known_repos = {s.get("repo") for s in sources if s.get("repo")}
+    known_names = {s.get("name") for s in sources}
+    added = 0
+    for q in DISCOVER_QUERIES:
+        url = (f"{API}/search/repositories?q={urllib.parse.quote(q)}"
+               f"&per_page={args.max_per_query}&sort=updated")
+        try:
+            body = http_get(url, accept="application/vnd.github+json")
+        except Exception as exc:  # BLE001: rate limit / network — keep going
+            print(f"[fail] query {q!r}: {type(exc).__name__}: {exc}")
+            continue
+        for item in json.loads(body).get("items", []):
+            if len(sources) >= args.max_sources:
+                print(f"[cap] reached {args.max_sources} sources, stopping")
+                save_cfg(home, cfg) if added and not args.dry_run else None
+                return 0
+            full = item["full_name"]
+            if full in known_repos:
+                continue
+            haystack = f"{item.get('name', '')} {item.get('description') or ''}"
+            if not RELEVANT_RE.search(haystack):
+                continue
+            branch = item.get("default_branch") or "main"
+            readme = f"https://raw.githubusercontent.com/{full}/{branch}/README.md"
+            if readme in known_urls:
+                known_repos.add(full)
+                continue
+            name = f"auto-{full.replace('/', '-')}"[:48]
+            if name in known_names:
+                known_repos.add(full)
+                continue
+            src = {"name": name, "kind": "page", "url": readme,
+                   "repo": full, "auto": True}
+            if args.dry_run:
+                print(f"[dry] would add {name} <- {full}")
+            else:
+                sources.append(src)
+                print(f"[add] {name} <- {full}")
+            known_urls.add(readme)
+            known_repos.add(full)
+            known_names.add(name)
+            added += 1
+        time.sleep(0.5)  # stay under the anonymous rate limit
+    if added and not args.dry_run:
+        save_cfg(home, cfg)
+    suffix = " (dry-run)" if args.dry_run else ""
+    print(f"\n{added} new source(s){suffix}; {len(sources)} total tracked")
+    return 0
+
+
 def cmd_sources(cfg: dict) -> int:
     for src in cfg.get("sources", []):
         detail = src.get("url") or src.get("query") or f"limit={src.get('limit')}"
-        print(f"{src['name']:24} {src['kind']:6} {detail}")
+        flag = " [auto]" if src.get("auto") else ""
+        print(f"{src['name']:40} {src['kind']:6} {detail}{flag}")
     return 0
 
 
@@ -257,6 +331,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="URL for page, search query for repos")
     a.add_argument("--limit", type=int, default=5, help="items per fetch")
 
+    d = sub.add_parser("discover", help="auto-find key-dropping sources on GitHub")
+    d.add_argument("--max-per-query", type=int, default=5,
+                   help="repos per search query (default 5)")
+    d.add_argument("--max-sources", type=int, default=40,
+                   help="stop adding past this many total sources (default 40)")
+    d.add_argument("--dry-run", action="store_true",
+                   help="show what would be added without saving")
+
     sub.add_parser("sources", help="list tracked sources")
     sub.add_parser("status", help="keys.json summary + sources")
 
@@ -271,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_fetch(args, store, cfg, home)
     if args.cmd == "add":
         return cmd_add(args, store, cfg, home)
+    if args.cmd == "discover":
+        return cmd_discover(args, store, cfg, home)
     if args.cmd == "sources":
         return cmd_sources(cfg)
     if args.cmd == "status":

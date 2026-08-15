@@ -12,7 +12,7 @@ from waku.config import Settings, load_settings
 from waku.db import connect
 from waku.loop.agent import LoopResult, Observer, run_loop
 from waku.loop.models import get_client
-from waku.ops.tracing import Tracer, compose
+from waku.ops.tracing import Tracer, compose, current_session
 from waku.runtime.session import Session
 from waku.tools import build_registry
 
@@ -75,81 +75,88 @@ class Waku:
         notify = compose(observer, self.tracer.event, _capture)
         t0 = time.perf_counter()
 
-        with self.tracer.turn(user_message):
-            system = self.session.build_system(user_message, notify=notify)
-            # Working memory is a bounded window: only the last N turns (2 rows
-            # each) enter the prompt, so context/cost/latency stay flat no matter
-            # how long the conversation runs. Older turns live in state.db and
-            # come back via the retrieval gate + episodic memory when relevant.
-            window = self.settings.history_turns * 2
-            messages = self.session.history[-window:] + [{"role": "user", "content": user_message}]
+        # Tag this turn's usage with its chat: the ledger is global, but the
+        # contextvar follows THIS turn (even when several chats run in
+        # parallel), so tokens land on the right conversation.
+        token = current_session.set(self.session.session_id or "default")
+        try:
+            with self.tracer.turn(user_message):
+                system = self.session.build_system(user_message, notify=notify)
+                # Working memory is a bounded window: only the last N turns (2 rows
+                # each) enter the prompt, so context/cost/latency stay flat no matter
+                # how long the conversation runs. Older turns live in state.db and
+                # come back via the retrieval gate + episodic memory when relevant.
+                window = self.settings.history_turns * 2
+                messages = self.session.history[-window:] + [{"role": "user", "content": user_message}]
 
-            result = run_loop(
-                client=self.client,
-                model=self.settings.model,
-                system=system,
-                messages=messages,
-                tools=self.tools,
-                max_iterations=self.settings.max_iterations,
-                max_tokens=self.settings.max_tokens,
-                observer=notify,
-                stream=stream,
-            )
+                result = run_loop(
+                    client=self.client,
+                    model=self.settings.model,
+                    system=system,
+                    messages=messages,
+                    tools=self.tools,
+                    max_iterations=self.settings.max_iterations,
+                    max_tokens=self.settings.max_tokens,
+                    observer=notify,
+                    stream=stream,
+                )
 
-            # Long-run guard: a multi-step task that hits the iteration limit
-            # is NOT lost — its goal and progress are saved to longrun.json so
-            # `waku resume` (or the Tasks tab) can continue the work.
-            if result.iterations >= self.settings.max_iterations and result.tool_calls:
-                from waku.ops.longrun import save as checkpoint_save
+                # Long-run guard: a multi-step task that hits the iteration limit
+                # is NOT lost — its goal and progress are saved to longrun.json so
+                # `waku resume` (or the Tasks tab) can continue the work.
+                if result.iterations >= self.settings.max_iterations and result.tool_calls:
+                    from waku.ops.longrun import save as checkpoint_save
 
-                done = [f"{c['tool']}({c['args']}) -> {c['output'][:200]}" for c in result.tool_calls[-3:]]
-                checkpoint_save(self.settings.home, goal=user_message, done=done,
-                                notes="упёрся в лимит итераций, задача не завершена")
-                result.reply += ("\n\n[автосохранение] Я упёрся в лимит шагов — прогресс сохранён "
-                                 "в чекпойнт. Продолжу с того места: `waku resume` (или /resume).")
+                    done = [f"{c['tool']}({c['args']}) -> {c['output'][:200]}" for c in result.tool_calls[-3:]]
+                    checkpoint_save(self.settings.home, goal=user_message, done=done,
+                                    notes="упёрся в лимит итераций, задача не завершена")
+                    result.reply += ("\n\n[автосохранение] Я упёрся в лимит шагов — прогресс сохранён "
+                                     "в чекпойнт. Продолжу с того места: `waku resume` (или /resume).")
 
-            def _status(out: str) -> str:
-                low = (out or "").lower()
-                return "error" if ("failed" in low or "timed out" in low
-                                   or low.startswith("error")) else "ok"
-            meta = {
-                "gate": captured.get("gate"),
-                "iterations": result.iterations,
-                "latency_ms": int((time.perf_counter() - t0) * 1000),
-                "tools": [{"tool": c["tool"], "status": _status(c["output"])}
-                          for c in result.tool_calls],
-                # which brain answered this turn — so a reopened thread (or a
-                # thread you switched models mid-way) shows it per card.
-                "model": self.settings.model,
-                "provider": self.settings.provider,
-            }
-            def _persist() -> None:
-                self.session.add_exchange(user_message, result.reply, tool_calls=result.tool_calls,
-                                          source=source, meta=meta)
+                def _status(out: str) -> str:
+                    low = (out or "").lower()
+                    return "error" if ("failed" in low or "timed out" in low
+                                       or low.startswith("error")) else "ok"
+                meta = {
+                    "gate": captured.get("gate"),
+                    "iterations": result.iterations,
+                    "latency_ms": int((time.perf_counter() - t0) * 1000),
+                    "tools": [{"tool": c["tool"], "status": _status(c["output"])}
+                              for c in result.tool_calls],
+                    # which brain answered this turn — so a reopened thread (or a
+                    # thread you switched models mid-way) shows it per card.
+                    "model": self.settings.model,
+                    "provider": self.settings.provider,
+                }
+                def _persist() -> None:
+                    self.session.add_exchange(user_message, result.reply, tool_calls=result.tool_calls,
+                                              source=source, meta=meta)
 
-            if db_lock is None:
-                _persist()
-            else:
-                with db_lock:
+                if db_lock is None:
                     _persist()
+                else:
+                    with db_lock:
+                        _persist()
 
-            # Heavy memory work stays OUT of the chat-log lock: a slow
-            # consolidation must not stall a parallel chat that's just trying
-            # to save. With cons_lock we run it non-blocking and skip the
-            # round entirely if another turn is consolidating — leftovers
-            # stay unconsolidated and the next run picks them up.
-            if self.memory is not None:
-                def _heavy() -> None:
-                    self.memory.maybe_consolidate(notify=notify)
-                    self.memory.export_markdown()   # keep MEMORY.md in sync
+                # Heavy memory work stays OUT of the chat-log lock: a slow
+                # consolidation must not stall a parallel chat that's just trying
+                # to save. With cons_lock we run it non-blocking and skip the
+                # round entirely if another turn is consolidating — leftovers
+                # stay unconsolidated and the next run picks them up.
+                if self.memory is not None:
+                    def _heavy() -> None:
+                        self.memory.maybe_consolidate(notify=notify)
+                        self.memory.export_markdown()   # keep MEMORY.md in sync
 
-                if cons_lock is None:
-                    _heavy()
-                elif cons_lock.acquire(blocking=False):
-                    try:
+                    if cons_lock is None:
                         _heavy()
-                    finally:
-                        cons_lock.release()
+                    elif cons_lock.acquire(blocking=False):
+                        try:
+                            _heavy()
+                        finally:
+                            cons_lock.release()
 
-        self.tracer.end_turn(result.reply, result.iterations)
-        return result
+            self.tracer.end_turn(result.reply, result.iterations)
+            return result
+        finally:
+            current_session.reset(token)

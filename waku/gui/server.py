@@ -890,6 +890,7 @@ def _usage_payload() -> dict:
             == (st.st_mtime, st.st_size, today):
         return _usage_cache["payload"]
     total_in = total_out = rows = today_in = today_out = 0
+    by_chat: dict[str, list[int]] = {}
     try:
         for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -902,13 +903,24 @@ def _usage_payload() -> dict:
             i, o = int(d.get("in", 0)), int(d.get("out", 0))
             total_in += i
             total_out += o
+            chat = str(d.get("session") or "(legacy)")
+            c = by_chat.setdefault(chat, [0, 0, 0])
+            c[0] += i
+            c[1] += o
+            c[2] += 1
             if str(d.get("ts", "")).startswith(today):
                 today_in += i
                 today_out += o
     except OSError:
         pass
+    by_chat_out = [
+        {"chat": name, "in": vals[0], "out": vals[1], "calls": vals[2]}
+        for name, vals in sorted(by_chat.items(),
+                                 key=lambda kv: -(kv[1][0] + kv[1][1]))
+    ][:50]
     payload = {"rows": rows, "in": total_in, "out": total_out,
-               "today_in": today_in, "today_out": today_out}
+               "today_in": today_in, "today_out": today_out,
+               "by_chat": by_chat_out}
     _usage_cache.update(mtime=st.st_mtime, size=st.st_size, day=today, payload=payload)
     return payload
 

@@ -167,11 +167,14 @@ def usage_summary(home) -> dict:
         b["out"] += r.get("out", 0)
         b["cost"] += cost(r)
 
-    by_day, by_provider = {}, {}
+    by_day, by_provider, by_chat = {}, {}, {}
     for r in recs:
         day = (r.get("ts") or "")[:10]
         add(by_day, day, {"date": day})
         add(by_provider, r.get("provider", "?"), {"provider": r.get("provider", "?")})
+        # per-chat view: which conversation burned how many tokens. Rows written
+        # before the session tag exist land in "(legacy)" instead of vanishing.
+        add(by_chat, r.get("session") or "(legacy)", {"chat": r.get("session") or "(legacy)"})
 
     return {
         "calls": len(recs),
@@ -180,4 +183,5 @@ def usage_summary(home) -> dict:
         "total_cost": round(sum(cost(r) for r in recs), 4),
         "by_day": sorted(by_day.values(), key=lambda x: x["date"], reverse=True)[:30],
         "by_provider": sorted(by_provider.values(), key=lambda x: -x["cost"]),
+        "by_chat": sorted(by_chat.values(), key=lambda x: -x["cost"])[:50],
     }

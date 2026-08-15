@@ -22,10 +22,18 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 
 from waku.config import Settings
+
+# Which chat is currently being served. respond() sets this around each turn;
+# the usage ledger reads it so per-chat token totals work even when several
+# sessions talk to one shared Tracer. It is a ContextVar, not a Tracer field:
+# parallel chats each run respond() in their own thread/async context, and a
+# contextvar follows the CALL while a shared attribute would race.
+current_session: ContextVar[str] = ContextVar("waku_current_session", default="default")
 
 
 def _now() -> str:
@@ -110,7 +118,9 @@ class Tracer:
         Unlike traces (which can be reset for a clean demo), this is the running
         record of what you've actually spent — never wiped, summarized per day on
         the dashboard. Tokens are the ground truth; dollar cost is derived from
-        them (pricing can change), so we store tokens + provider/model."""
+        them (pricing can change), so we store tokens + provider/model.
+        "session" tags WHICH chat paid for the call (see current_session), so
+        usage can be totaled per conversation."""
         usage = event.get("usage", {})
         # LOCAL time on purpose: the dashboard sums "today" by matching the
         # naive date prefix. UTC here + a local-wall-clock "today" made the
@@ -119,6 +129,7 @@ class Tracer:
         record = {"ts": datetime.now().isoformat(timespec="milliseconds"),
                   "provider": self.settings.provider,
                   "model": self.settings.model or "", "kind": "loop",
+                  "session": current_session.get(),
                   "in": usage.get("in", 0), "out": usage.get("out", 0)}
         if self._usage_fh is None:
             self._usage_fh = (self.settings.home / "usage.jsonl").open("a", encoding="utf-8")

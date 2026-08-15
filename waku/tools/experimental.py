@@ -88,9 +88,11 @@ def _record_subagent_usage(settings: Settings, tin: int, tout: int) -> None:
     derived). kind="subagent" so the ledger stays auditable line by line."""
     if not (tin or tout):
         return
+    from waku.ops.tracing import current_session
     record = {"ts": datetime.now(UTC).isoformat(timespec="milliseconds"),
               "provider": settings.provider, "model": settings.model or "",
-              "kind": "subagent", "in": tin, "out": tout}
+              "kind": "subagent", "session": current_session.get(),
+              "in": tin, "out": tout}
     path = settings.home / "usage.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:

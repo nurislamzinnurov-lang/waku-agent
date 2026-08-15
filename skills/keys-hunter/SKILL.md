@@ -92,3 +92,30 @@ Limits: unauthenticated GitHub API ≈ 60 req/h — keep per-source limits
 small (default 5). Long full-fetch runs may exceed shell timeouts; fetch
 one source per command. Same disclaimer as channels: public keys may be
 burned — experiments/router pool only, never production.
+
+
+## discover: auto-find sources without the user
+
+`python skills/keys-hunter/web_keys.py discover` searches GitHub itself
+(10 canned queries: free api keys, free llm/groq/deepseek/anthropic keys,
+awesome lists…) and adds every relevant repo's README as a `page` source,
+marked `auto: true`. No user input needed.
+
+```
+python skills/keys-hunter/web_keys.py discover                    # real run, defaults
+python skills/keys-hunter/web_keys.py discover --dry-run          # preview only
+python skills/keys-hunter/web_keys.py discover --max-per-query 5  # wider net
+python skills/keys-hunter/web_keys.py discover --max-sources 40   # cap total
+```
+
+Rate limits to remember:
+- search API: 10 queries/min unauthenticated — a full discover run can
+  403 halfway through; check `https://api.github.com/rate_limit` and wait
+  for `search.reset` before retrying (usually ~1 minute).
+- core API: 60 req/h — fetch after a big discover may hit 403; fetch one
+  source at a time if needed.
+- discover dedupes by repo + URL, so re-running it is safe and cheap.
+
+Typical workflow: `discover` → `fetch` → `check` → `status`. A 404 on a
+README (repo renamed / non-main branch) means the source is dead — drop it
+from keys_web.json. Same key disclaimer as everywhere: experiments only.
