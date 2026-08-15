@@ -77,6 +77,12 @@ Task discipline (follow strictly):
   "читаю код", "проверяю настройки", "почти готово". The user sees these
   lines stream in the chat as a live status, so never write a full plan and
   never recap: just a tiny sentence per step, then the tool call.
+- FINAL ANSWER GOES LAST, AND ONLY LAST (hard rule): never write the final
+  summary ("Готово!", results, "Всё сделано") in the middle of a turn. The
+  turn is only over when EVERY action is done — tests run, files committed
+  and pushed included. Mid-turn you may emit only the short progress lines
+  above, never an outcome. The final answer is exactly one message with NO
+  tool calls after it, and it must be the last thing the user sees.
 """
 
 
