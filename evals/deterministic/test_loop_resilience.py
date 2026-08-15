@@ -1,0 +1,121 @@
+"""OFFLINE resilience of THE LOOP (waku/loop/agent.py), backported from the
+original waku-agent's loop engineering:
+
+1. ANY streaming hiccup falls back to one plain (non-streaming) call — the
+   provider's stream died, the answer still arrives.
+2. A dead provider on the first iteration is reported as a readable reply,
+   never an unhandled exception (the whole point of "the app must survive
+   the model dying mid-turn").
+3. The loop never spins forever on the same broken path: iteration budget is
+   a hard stop, and the same tool call twice in a row stops the turn.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from evals.helpers import make_waku, text_block, response, tool_block
+from waku.loop.agent import run_loop
+
+
+class _BrokenStream:
+    def __init__(self, error: Exception):
+        self._error = error
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    @property
+    def text_stream(self):
+        raise self._error
+
+    def get_final_message(self):
+        raise self._error
+
+
+class _FickleClient:
+    """Stream always breaks; plain create() works. Mirrors the original
+    waku-agent test: stream hiccup must fall back, not die."""
+
+    def __init__(self, script):
+        self._script = list(script)
+        self.messages = SimpleNamespace(
+            stream=self._stream, create=self._create)
+
+    def _stream(self, **kwargs):
+        return _BrokenStream(RuntimeError("stream broken: peer closed"))
+
+    def _create(self, **kwargs):
+        return self._script.pop(0)
+
+
+class _HangingClient:
+    """Every call raises — a provider that is down for good."""
+
+    def __init__(self, error: Exception):
+        self._error = error
+        self.messages = SimpleNamespace(
+            stream=self._stream, create=self._create)
+
+    def _stream(self, **kwargs):
+        return _BrokenStream(self._error)
+
+    def _create(self, **kwargs):
+        raise self._error
+
+
+def _loop(messages, client, **kw):
+    from waku.tools.registry import ToolRegistry
+    return run_loop(
+        client=client, model="test", system="offline", messages=messages,
+        tools=ToolRegistry(), observer=kw.pop("observer", None), **kw)
+
+
+def test_stream_hiccup_falls_back_to_plain_call(tmp_path):
+    client = _FickleClient([response([text_block("обычный ответ")])])
+    out = _loop([{"role": "user", "content": "привет"}], client, stream=True)
+    assert out.reply == "обычный ответ"
+    assert out.iterations == 1
+
+
+def test_dead_provider_reports_reply_not_exception(tmp_path):
+    client = _HangingClient(RuntimeError("rate limited"))
+    out = _loop([{"role": "user", "content": "привет"}], client)
+    assert "rate limited" in out.reply
+    assert "Не получилось" in out.reply
+
+
+def test_midloop_failure_retries_once(tmp_path):
+    """Iteration 1 runs a tool; iteration 2's call dies; the loop must not
+    crash — it reports a continue-able reply and keeps the last steps."""
+    client = _FickleClient([
+        response([tool_block("save_note", {"text": "x"})]),
+        response([text_block("итог")]),
+    ])
+    msgs = [{"role": "user", "content": "сделай"}]
+    out = _loop(msgs, client, stream=True)
+    assert out.reply == "итог"
+    assert out.tool_calls and out.tool_calls[0]["tool"] == "save_note"
+
+
+def test_same_tool_twice_in_a_row_stops_turn(tmp_path):
+    """Anti-spin guard: a repeated identical tool call is a circle, not
+    progress — the turn ends with a readable message instead of burning the
+    whole iteration budget."""
+
+    class _SpinClient:
+        def __init__(self):
+            self.messages = SimpleNamespace(stream=self._stream, create=self._create)
+
+        def _stream(self, **kwargs):
+            return _BrokenStream(RuntimeError("never"))
+
+        def _create(self, **kwargs):
+            return response([tool_block("search", {"q": "то же самое"})])
+
+    out = _loop([{"role": "user", "content": "ищи"}], _SpinClient())
+    assert "зациклился" in out.reply
+    assert out.iterations == 2

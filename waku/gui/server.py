@@ -79,6 +79,18 @@ _HTML_DIR = Path(__file__).parent / "static"
 _ENV_PATH = Path(".env").resolve()
 
 
+def _gui_log(line: str) -> None:
+    """Append a line to the same .waku/gui.log the window boot uses, so HTTP-
+    level failures leave a trace even when nothing else does."""
+    try:
+        from waku.config import load_settings
+        p = load_settings().ensure_home() / "gui.log"
+        with p.open("a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}\n")
+    except Exception:  # BLE001 — logging must never crash the request
+        pass
+
+
 def _session_rows() -> list[tuple[str, str, int]]:
     try:
         rows = _waku.conn.execute(
@@ -1033,6 +1045,22 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a) -> None:  # keep the console quiet
         pass
 
+    def handle_exception(self, exc: Exception) -> bool:
+        """Never let an unhandled error in a route silently kill the request
+        thread (the window would look frozen while the server still runs):
+        log it and answer with a readable JSON error instead."""
+        import traceback
+        _gui_log(f"http: {type(exc).__name__}: {exc}")
+        try:
+            _gui_log(traceback.format_exc()[-2000:])
+        except Exception:  # BLE001
+            pass
+        try:
+            self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, code=500)
+        except Exception:  # BLE001 — the connection may already be broken
+            pass
+        return True
+
     # -- SSE --------------------------------------------------------
     def _sse(self) -> None:
         self.send_response(200)
@@ -1299,7 +1327,22 @@ def start(settings, waku) -> str:
     """Starts the HTTP server on a free port (daemon thread) and returns URL."""
     from waku.ops.aggregators import _load
 
+    def _excepthook(args) -> None:
+        # Any thread dying with an exception must leave a trace in gui.log:
+        # the window may look alive while its worker threads are gone, and
+        # "внезапно перестало работать" is almost always one of these.
+        import traceback
+        try:
+            tb = "".join(traceback.format_exception(
+                args.exc_type, args.exc_value, args.exc_traceback))[-2000:]
+            _gui_log(f"thread {args.thread.name} died: "
+                     f"{args.exc_type.__name__}: {args.exc_value}\n{tb}")
+        except Exception:  # BLE001
+            pass
+
     global _waku, _settings, _httpd, _TITLES_FILE
+    if threading.excepthook is threading.__excepthook__:
+        threading.excepthook = _excepthook
     _waku = waku
     _settings = settings
     _TITLES_FILE = settings.home / "session_titles.json"

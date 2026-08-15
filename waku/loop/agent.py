@@ -112,13 +112,23 @@ def run_loop(
     def _call() -> Any:
         with _PARALLEL:
             if can_stream:
-                with client.messages.stream(
-                    model=model, system=system, messages=messages,
-                    tools=tool_schemas, max_tokens=max_tokens,
-                ) as s:
-                    for delta in s.text_stream:
-                        notify("text", {"delta": delta})
-                    return s.get_final_message()
+                try:
+                    with client.messages.stream(
+                        model=model, system=system, messages=messages,
+                        tools=tool_schemas, max_tokens=max_tokens,
+                    ) as s:
+                        for delta in s.text_stream:
+                            notify("text", {"delta": delta})
+                        return s.get_final_message()
+                except Exception as exc:
+                    # the original waku principle: ANY streaming hiccup falls
+                    # back to one plain (non-streaming) call instead of dying
+                    # or silently repeating the broken path
+                    notify("stream_fallback", {"iteration": iteration, "error": str(exc)[:200]})
+                    return client.messages.create(
+                        model=model, system=system, messages=messages,
+                        tools=tool_schemas, max_tokens=max_tokens,
+                    )
             return client.messages.create(
                 model=model, system=system, messages=messages,
                 tools=tool_schemas, max_tokens=max_tokens,
@@ -140,7 +150,6 @@ def run_loop(
                 result.reply = (f"Не получилось достучаться до модели: {err}\n"
                                 "Проверь, жив ли ключ (Настройки → статус), и попробуй ещё раз.")
                 return result
-            notify("stream_fallback", {"iteration": iteration, "error": str(exc)[:200]})
             # transient API hiccup mid-loop: one retry, then give up politely
             if iteration >= max_iterations:
                 notify("loop_error", {"iteration": iteration, "error": str(exc)[:200]})
