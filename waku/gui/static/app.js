@@ -1272,7 +1272,14 @@ async function send() {
   }
 }
 
-$("#btn-stop").addEventListener("click", () => post("/api/stop", { sid: state.session }));
+$("#btn-stop").addEventListener("click", () => {
+  const btn = $("#btn-stop");
+  btn.disabled = true;              // instant feedback: the click was heard
+  btn.textContent = "Останавливаю…";
+  post("/api/stop", { sid: state.session }).then(() => {
+    setTimeout(() => { btn.disabled = false; btn.textContent = "Остановить"; }, 3000);
+  });
+});
 
 function setBusyUI(sid) {
   const busy = busyFor(sid);
@@ -1349,7 +1356,7 @@ function handle(ev) {
       streamDone(sid);
       if (isActive(sid)) {
         finishBubble();
-        addEvent("— остановлено, частичный ответ не сохранён");
+        addEvent("— остановлено · черновик сохранён, скажи «продолжай»");
       }
       break;
     case "error":

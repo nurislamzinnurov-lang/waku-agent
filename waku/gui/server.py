@@ -334,6 +334,12 @@ def _run_turn(sid: str, user: str) -> None:
     except Exception as exc:  # BLE001: surface as text, keep the window alive
         push("error", sid=sid, error=str(exc))
     else:
+        if ev_stop.is_set():
+            # Stop arrived while the turn was outside the loop (post-turn
+            # consolidation, a slow finalizer): the reply must NOT appear —
+            # the user pressed Stop and expects it to stop, not to finish.
+            push("stopped", sid=sid)
+            return
         final = result.reply or "".join(reply_parts)
         if not final.strip():
             # the provider died mid-answer and no fallback recovered anything:
