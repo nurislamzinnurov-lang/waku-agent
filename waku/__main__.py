@@ -8,6 +8,7 @@
   waku discord               Discord → laptop (needs DISCORD_BOT_TOKEN)
   waku whatsapp              WhatsApp → laptop (needs WHATSAPP_TOKEN, public URL)
   waku brief                 morning briefing (calendar + mail + memory)
+  waku usage                 spend ledger: totals + per-chat/per-provider (--session, --tasks)
   waku skill install <url>   install a community skill
 """
 
@@ -38,6 +39,11 @@ def main() -> None:
         from waku.ops.router.server import main as router_main
 
         router_main()
+    elif args[0] == "usage":
+        from waku.ops.usage_cli import main as usage_main
+
+        sys.argv = ["waku"] + args[1:]
+        usage_main()
     elif args[0] == "sessions":
         from waku.ops.sessions import main as sessions_main
 
