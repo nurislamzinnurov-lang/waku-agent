@@ -303,8 +303,14 @@ def _run_turn(sid: str, user: str) -> None:
     except Exception as exc:  # BLE001: surface as text, keep the window alive
         push("error", sid=sid, error=str(exc))
     else:
-        if not reply_parts:
-            push("text", sid=sid, delta=result.reply, full=result.reply)
+        final = result.reply or "".join(reply_parts)
+        if not final.strip():
+            # the provider died mid-answer and no fallback recovered anything:
+            # silence looks like the agent is broken, so say what happened.
+            final = ("Ответ оборвался на стороне модели (провайдер закрыл соединение). "
+                     "Отправь сообщение ещё раз — я повторю попытку.")
+        if not reply_parts or final != "".join(reply_parts):
+            push("text", sid=sid, delta=final, full=final)
         push("done", sid=sid)
     finally:
         finished.set()  # dead man's switch: watchdog must not outlive the turn
