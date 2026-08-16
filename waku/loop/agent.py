@@ -185,20 +185,28 @@ def run_loop(
         for call in tool_uses:
             # A LONG tool run (npm install, ffmpeg download, a slow deploy)
             # is silent to the gateway and the silence-watchdog would kill a
-            # perfectly healthy turn. A background tick every 20s keeps the
-            # turn alive and tells the UI "still working, N sec in".
+            # perfectly healthy turn. A background tick every HEARTBEAT_SECS
+            # keeps the turn alive and tells the UI "still working, N sec in".
+            # If the observer raises there (Stop pressed), the same tick sets
+            # _cancel so a cancellable tool (run_command) aborts RIGHT NOW.
             _hb_stop = threading.Event()
+            _cancel = threading.Event()
             _hb_started = time.monotonic()
 
             def _heartbeat(name: str = call.name) -> None:
-                while not _hb_stop.wait(HEARTBEAT_SECS):
-                    notify("heartbeat", {"tool": name,
-                                         "secs": int(time.monotonic() - _hb_started)})
+                try:
+                    while not _hb_stop.wait(HEARTBEAT_SECS):
+                        notify("heartbeat", {"tool": name,
+                                             "secs": int(time.monotonic() - _hb_started)})
+                except BaseException:
+                    _cancel.set()  # StopTurn from the observer → abort the tool
+                    raise
 
             hb = threading.Thread(target=_heartbeat, daemon=True)
             hb.start()
             try:
-                output = tools.execute(call.name, call.input, notify=notify)
+                output = tools.execute(call.name, call.input, notify=notify,
+                                       cancel=_cancel)
             finally:
                 _hb_stop.set()
                 hb.join(timeout=2.0)

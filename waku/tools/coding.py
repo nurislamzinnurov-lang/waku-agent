@@ -14,6 +14,7 @@ import glob as globlib
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import httpx
@@ -107,18 +108,30 @@ def _grep_search(pattern: str, path: str = ".", include: str = "") -> str:
     return "\n".join(hits) if hits else f"no matches for {pattern} under {path}"
 
 
-def _run_command(command: str, workdir: str = "", timeout: int = 120) -> str:
+def _run_command(command: str, workdir: str = "", timeout: int = 120,
+                 _cancel=None) -> str:
+    """Run a command, watching `_cancel` (a threading.Event set by Stop):
+    a busy install/download must abort within a second instead of forcing
+    the user to wait out the whole command."""
     cwd = workdir or os.getcwd()
     if not Path(cwd).exists():
         return f"Error: workdir not found: {cwd}"
     try:
-        proc = subprocess.run(
-            command, shell=True, cwd=cwd, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return f"Error: command timed out after {timeout}s"
-    out = proc.stdout or ""
-    err = proc.stderr or ""
+        proc = subprocess.Popen(
+            command, shell=True, cwd=cwd, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return f"Error: {exc}"
+    t0 = time.monotonic()
+    while proc.poll() is None:
+        if _cancel is not None and _cancel.is_set():
+            proc.kill()
+            return "Error: команда остановлена (нажата кнопка Стоп)"
+        if timeout and time.monotonic() - t0 > timeout:
+            proc.kill()
+            return f"Error: command timed out after {timeout}s"
+        time.sleep(0.2)
+    out, err = proc.communicate(timeout=15)
     status = f"exit code: {proc.returncode}"
     if out and err:
         return _clip(f"{status}\n--- stdout ---\n{out}\n--- stderr ---\n{err}")
@@ -172,7 +185,7 @@ def make_tools(home: Path | None = None) -> list[Tool]:
         Tool("list_dir", "List a directory. Args: path, pattern (glob, default *).", {"type": "object", "properties": {"path": {"type": "string"}, "pattern": {"type": "string"}}, "required": ["path"]}, _list_dir),
         Tool("glob_search", "Find files by glob pattern recursively under path (default .).", {"type": "object", "properties": {"pattern": {"type": "string"}, "path": {"type": "string"}}, "required": ["pattern"]}, _glob_search),
         Tool("grep_search", "Find lines matching a regex in files under path (optional include glob like *.py).", {"type": "object", "properties": {"pattern": {"type": "string"}, "path": {"type": "string"}, "include": {"type": "string"}}, "required": ["pattern"]}, _grep_search),
-        Tool("run_command", "Run a shell command locally (Windows: cmd/powershell syntax works). Args: command, workdir, timeout (s). Returns exit code + stdout/stderr.", {"type": "object", "properties": {"command": {"type": "string"}, "workdir": {"type": "string"}, "timeout": {"type": "integer"}}, "required": ["command"]}, _run_command),
+        Tool("run_command", "Run a shell command locally (Windows: cmd/powershell syntax works). Args: command, workdir, timeout (s). Returns exit code + stdout/stderr.", {"type": "object", "properties": {"command": {"type": "string"}, "workdir": {"type": "string"}, "timeout": {"type": "integer"}}, "required": ["command"]}, _run_command, wants_cancel=True),
         Tool("web_fetch", "Fetch a URL and return its text content (HTML stripped). Args: url, max_chars.", {"type": "object", "properties": {"url": {"type": "string"}, "max_chars": {"type": "integer"}}, "required": ["url"]}, _web_fetch),
     ]
     if helper is not None:

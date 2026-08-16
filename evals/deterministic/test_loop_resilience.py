@@ -166,3 +166,24 @@ def test_long_tool_emits_heartbeats_keeping_the_turn_alive(tmp_path, monkeypatch
     assert len(hb) >= 2, f"только {len(hb)} heartbeat за 0.3с тула"
     assert hb[0]["tool"] == "slow_tool" and hb[0]["secs"] >= 0
     assert not threading.current_thread().daemon  # sanity: we're the main thread
+
+
+def test_cancel_kills_a_running_command(tmp_path):
+    """Stop must abort even a multi-minute command: _cancel (set by the
+    heartbeat thread when the observer raises StopTurn) kills the process
+    within seconds instead of waiting it out."""
+    import threading
+    import time as _time
+
+    from waku.tools.coding import _run_command
+
+    cancel = threading.Event()
+    timer = threading.Timer(1.5, cancel.set)
+    timer.start()
+    t0 = _time.monotonic()
+    out = _run_command("powershell -Command \"Start-Sleep -Seconds 60\"",
+                       workdir=str(tmp_path), timeout=120, _cancel=cancel)
+    timer.cancel()
+    elapsed = _time.monotonic() - t0
+    assert "остановлена" in out
+    assert elapsed < 15, f"cancel заняло {elapsed:.1f}с — должно быть мгновенным"

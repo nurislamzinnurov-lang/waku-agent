@@ -185,6 +185,25 @@ body {
   color: var(--muted);
 }
 
+/* a session that is WORKING right now: pulsing dot next to the title, so
+   switching chats never hides the fact that another chat is busy */
+.s-busy-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #f6c344;
+  flex-shrink: 0;
+  vertical-align: middle;
+  animation: s-busy-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes s-busy-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
 #sidebar-foot {
   display: flex;
   align-items: center;

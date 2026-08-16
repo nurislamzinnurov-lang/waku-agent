@@ -24,6 +24,11 @@ class Tool:
     # (delegate_task uses this to relay pi's live events). The underscore keeps
     # it out of the model-facing schema — the model never supplies it.
     wants_notify: bool = False
+    # A long-running tool can opt in to ABORT from the outside: with
+    # wants_cancel=True it receives `_cancel` — a threading.Event the turn's
+    # Stop sets, and the tool must check it while it works (run_command kills
+    # its process on it, so Stop breaks even a multi-minute install).
+    wants_cancel: bool = False
 
     def to_api(self) -> dict[str, Any]:
         """The shape the Messages API expects in its `tools=` parameter."""
@@ -44,15 +49,19 @@ class ToolRegistry:
     def schemas(self) -> list[dict[str, Any]]:
         return [t.to_api() for t in self._tools.values()]
 
-    def execute(self, name: str, args: dict[str, Any], notify=None) -> str:
+    def execute(self, name: str, args: dict[str, Any], notify=None,
+                cancel=None) -> str:
         """Run one tool call safely: the model observes errors as text instead
-        of crashing the loop (execute_tool_safely pattern)."""
+        of crashing the loop (execute_tool_safely pattern). `cancel` is a
+        threading.Event that a Stop may set to abort long tools."""
         tool = self._tools.get(name)
         if tool is None:
             return f"Error: unknown tool '{name}'"
         try:
             if tool.wants_notify:
                 return tool.fn(**args, _notify=notify or (lambda kind, ev: None))
+            if tool.wants_cancel and cancel is not None:
+                return tool.fn(**args, _cancel=cancel)
             return tool.fn(**args)
         except Exception as exc:  # surface, don't crash — the model can retry
             return f"Error running {name}: {exc}"

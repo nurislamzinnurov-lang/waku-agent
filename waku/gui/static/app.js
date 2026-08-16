@@ -35,6 +35,10 @@ function isActive(sid) { return sid === state.session; }
 
 function busyFor(sid) { return !!state.busySessions[sid]; }
 
+// the last tool a session was seen working on — restored when the user
+// switches back to it, so a busy chat never looks idle
+const lastToolBySid = {};
+
 /* ------------------------------------------------------------ tabs */
 
 document.querySelectorAll(".tab").forEach((tab) => {
@@ -559,8 +563,10 @@ function sessionItem(s) {
   wrap.innerHTML =
     `<div class="s-row">
        <div class="s-cols">
-         <div class="s-name">${esc(s.title)}</div>
-         <div class="s-time">${esc(s.when)} · ${s.count} сообщ.</div>
+         <div class="s-name">${busyFor(s.id) && s.id !== state.session
+             ? '<span class="s-busy-dot" title="работает прямо сейчас"></span>' : ""}${esc(s.title)}</div>
+         <div class="s-time">${busyFor(s.id) && s.id !== state.session
+             ? "работает · " : ""}${esc(s.when)} · ${s.count} сообщ.</div>
        </div>
        <div class="s-btns">
          <button class="s-rename" title="переименовать">✎</button>
@@ -661,6 +667,12 @@ async function openSession(sid) {
     });
   } catch (_) {}
   setBusyUI(sid);
+  // the turn may be running in this chat while the user was elsewhere:
+  // bring back the typing indicator + the exact tool it works on
+  if (busyFor(sid) && lastToolBySid[sid]) {
+    showTyping();
+    updateTypingDetail(sid, lastToolBySid[sid]);
+  }
 }
 
 function fmtWhen(ts) {
@@ -1291,6 +1303,11 @@ function setBusyUI(sid) {
 
 function setBusy(sid, busy) {
   state.busySessions[sid] = busy;
+  if (busy) {
+    renderSessions();  // the sidebar dot: another chat started working
+  } else {
+    delete lastToolBySid[sid];
+  }
   if (isActive(sid)) setBusyUI(sid);
   if (!busy) refreshTasksMini();
 }
@@ -1332,16 +1349,18 @@ function handle(ev) {
     case "tool":
       addToolToShell(sid, ev);
       refreshTasksMini(true);
-      updateTypingDetail(sid, toolLabel(ev));
-      addItemTo(sid, { kind: "event", html: `— ${esc(toolLabel(ev))}` });
+      lastToolBySid[sid] = toolLabel(ev);
+      updateTypingDetail(sid, lastToolBySid[sid]);
+      addItemTo(sid, { kind: "event", html: `— ${esc(lastToolBySid[sid])}` });
       break;
     case "heartbeat":
       showTyping();
       const hbMin = Math.floor(ev.secs / 60);
-      const hb = ev.secs < 60
+      const hbSec = ev.secs < 60
         ? `${ev.secs} сек`
         : `${hbMin} мин ${ev.secs - hbMin * 60} сек`;
-      updateTypingDetail(sid, `${ev.tool || "работаю"} · ${hb}`);
+      lastToolBySid[sid] = `${ev.tool || "работаю"} · ${hbSec}`;
+      updateTypingDetail(sid, lastToolBySid[sid]);
       break;
     case "reset":
       streamReset(sid);
