@@ -1093,10 +1093,9 @@ class Handler(BaseHTTPRequestHandler):
                  "css": "text/css; charset=utf-8",
                  "js": "text/javascript; charset=utf-8"}.get(
                      f.suffix.lstrip("."), "application/octet-stream")
-        # no-store: the browser must always fetch the CURRENT app.js from
-        # disk (the window serves static files live), otherwise a hotfix
-        # like the heartbeat/sid fix never reaches an open tab
-        self.send_header("Cache-Control", "no-store")
+        # the window serves static files live from disk, and responses are
+        # no-store anyway (_text sets Cache-Control) — a hotfix like the
+        # heartbeat/sid fix always reaches an open tab on the next refresh
         self._text(f.read_text(encoding="utf-8"), ctype=ctype)
 
     def _body(self) -> dict:
