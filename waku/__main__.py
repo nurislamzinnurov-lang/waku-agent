@@ -92,6 +92,11 @@ def main() -> None:
         from waku.ops.longrun import main as longrun_main
 
         longrun_main()
+    elif args[0] == "flow":
+        from waku.ops.flow import main as flow_main
+
+        sys.argv = ["waku flow"] + args[1:]
+        flow_main()
     else:
         print(__doc__)
         sys.exit(1)

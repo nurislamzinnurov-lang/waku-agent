@@ -83,6 +83,13 @@ Task discipline (follow strictly):
   and pushed included. Mid-turn you may emit only the short progress lines
   above, never an outcome. The final answer is exactly one message with NO
   tool calls after it, and it must be the last thing the user sees.
+- FLOW MODE (when rails exist): if .waku/flows/defs/ has a flow matching
+  the job, run it stage by stage through the CLI: `waku flow begin <имя>`
+  at the start of EVERY stage, `waku flow end <имя> --stage <id> --json
+  '{...}'` at the end (the begin output tells you the exact end command).
+  Do NOT gather git status, timestamps or write reports yourself — the
+  flow CLI does that deterministically. It also tracks the run, so an
+  interrupted stage resumes with `waku flow begin <имя>`.
 """
 
 
