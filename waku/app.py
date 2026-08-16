@@ -7,6 +7,7 @@ session → loop. If you want to understand the repo in one place, start here.
 from __future__ import annotations
 
 import os
+import re
 import threading
 
 from waku.config import Settings, load_settings
@@ -102,12 +103,27 @@ class Waku:
                     # the cap (same user message, no re-planning). The user
                     # sees one continuous job instead of a stopped one.
                     max_rounds = max(1, int(os.getenv("WAKU_MAX_ROUNDS", "4")))
+                    # Chit-chat is cheap: a short message with no task words
+                    # goes to the fast/small model instead of the big one —
+                    # the #1 complaint ("GORD печатает" for minutes) was the
+                    # big model doing a long prefix on a simple question.
+                    task_hint = re.search(
+                        r"\b(сделай|создай|напиши|почини|исправь|разработай|установи|"
+                        r"поставь|настрой|собери|деплой|проверь|протестируй|запусти|"
+                        r"скрипт|код|проект|задача|флоу|найди в интернете|поиск)\b",
+                        user_message.lower())
+                    use_small = (len(user_message) < 400 and not task_hint
+                                 and self.settings.small_model)
+                    model = self.settings.small_model if use_small else self.settings.model
+                    if use_small:
+                        notify("gate", {"decision": "small_model",
+                                        "reason": "короткое разговорное сообщение"})
                     result = None
                     used_up = False
                     for _rnd in range(1, max_rounds + 1):
                         result = run_loop(
                             client=self.client,
-                            model=self.settings.model,
+                            model=model,
                             system=system,
                             messages=messages,
                             tools=self.tools,
