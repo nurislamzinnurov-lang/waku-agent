@@ -107,6 +107,13 @@ PROVIDERS: dict[str, Provider] = {
     "opencode_go":  Provider("openai", "OPENCODE_GO_API_KEY",
                                "https://opencode.ai/zen/go/v1",
                                "deepseek-v4-flash", "deepseek-v4-flash"),
+    # Groq — LPU inference: near-instant TTFT (the cure for dashscope's
+    # 20-60s per-call latency that makes GORD feel frozen). Model ids below
+    # are starting points — the picker lists the live catalog, pin the
+    # current flagship there.
+    "groq":      Provider("openai", "GROQ_API_KEY", "https://api.groq.com/openai/v1",
+                          "groq/compound", "groq/compound-mini",
+                          flagship="groq/compound", fast="groq/compound-mini"),
     # DashScope (Alibaba Cloud) — one endpoint, every lab's models: the full
     # Qwen family, DeepSeek V3/V4, GLM 5.x, Kimi K2.x, MiniMax, plus vision,
     # image-gen, TTS/ASR. DASHSCOPE_API_KEYS accepts a comma-separated POOL of
