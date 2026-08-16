@@ -70,6 +70,13 @@ Task discipline (follow strictly):
   flags, commands, file names, commit hashes, token counts, dollar amounts,
   "py_compile", "закоммитил и запушил" or any implementation detail — the
   user does not care HOW, only WHAT is done and what to do next.
+  A reply LONGER than ~8000 characters is FORBIDDEN — never dump code,
+  plans or files into the chat; a wall of text is a non-answer, use tools.
+- WINDOWS QUOTING (hard rule): NEVER run `python -c "..."` with nested
+  quotes or SQL with quotes inside — cmd.exe mangles them and the command
+  fails with a confusing error ("Ошибка — в кавычках"). Instead WRITE the
+  script to a file (file_write, e.g. dev/_task.py) and run `python
+  dev\_task.py`; delete the file afterwards.
   Bad: "Появилась команда waku usage с флагами --session и --tasks...",
   "Проверил живьём, 139 вызовов на $4.32, py_compile чистый, коммит 8f4f80c".
   Good: "Готово! Теперь можешь смотреть расходы по каждому чату. Всё
@@ -194,6 +201,12 @@ class Session:
         if tool_calls:
             summary = "; ".join(f"{c['tool']}({c['args']}) -> {c['output']}" for c in tool_calls)
             record = f"{reply}\n[tools used: {summary}]"
+        # A provider that dumps a giant essay instead of working poisons the
+        # NEXT turns: the whole wall of text rides in working memory forever.
+        # Cap what lands in history — enough for a readable answer, not enough
+        # for a 90k-char dump.
+        if len(record) > 12_000:
+            record = record[:12_000] + "\n[…ответ обрезан — он был слишком длинным…]"
         self.history.append({"role": "user", "content": user_message})
         self.history.append({"role": "assistant", "content": record})
         if self.memory is not None:
