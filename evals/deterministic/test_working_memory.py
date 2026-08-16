@@ -23,6 +23,18 @@ def test_system_prompt_includes_current_time():
     assert "Right now it is" in system
 
 
+def test_system_prompt_forbids_intent_only_replies():
+    """Live bug (2026-08-16): the model answered twice with a bare "Читаю код
+    системы." (6 output tokens, end_turn, ZERO tool calls) before acting —
+    it templated its reply on the LIVE PROGRESS examples. The prompt must
+    forbid a turn that ends on a status line without a tool call."""
+    settings = load_settings()
+    settings.ensure_home()
+    system = Session(settings, memory=None).build_system("просмотри код")
+    assert "ACT, NEVER PROMISE" in system
+    assert "ZERO tool calls" in system
+
+
 def test_session_tags_history_with_its_session_id():
     # sessions are just a session_id label; a fresh Session carries the default.
     settings = load_settings()

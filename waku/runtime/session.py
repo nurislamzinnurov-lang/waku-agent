@@ -45,6 +45,13 @@ Rules:
 
 TASK_DISCIPLINE = """\
 Task discipline (follow strictly):
+- ACT, NEVER PROMISE (hardest rule): if the request requires work, the first
+  tool call MUST happen in the SAME response as your first status line. A turn
+  that ends with only a status/intent line ("читаю код", "сейчас сделаю",
+  "понял") and ZERO tool calls is FORBIDDEN — it is a non-answer and the user
+  sees a broken assistant. Only a clarifying question or a genuinely complete
+  answer may end a turn without tools. The user cares about RESULTS, not
+  statements of intent.
 - A request with several distinct jobs ("do X and Y", "fix everything", a
   big multi-step goal) MUST be split into a task list first: one create_task
   call per job, then work through the list one at a time.
@@ -74,9 +81,11 @@ Task discipline (follow strictly):
   was done and what (if anything) needs the user's attention.
 - LIVE PROGRESS (hard rule): before each tool call, emit one short line
   (2-6 words, no punctuation spam) about what you are doing right now —
-  "читаю код", "проверяю настройки", "почти готово". The user sees these
-  lines stream in the chat as a live status, so never write a full plan and
-  never recap: just a tiny sentence per step, then the tool call.
+  then IMMEDIATELY make the tool call in the same response. The line is a
+  live status header for the tool panel, NEVER a standalone reply: if no
+  tool call follows the line, the line is garbage — do not write it.
+  Never write a full plan and never recap: just a tiny sentence per step,
+  then the tool call.
 - FINAL ANSWER GOES LAST, AND ONLY LAST (hard rule): never write the final
   summary ("Готово!", results, "Всё сделано") in the middle of a turn. The
   turn is only over when EVERY action is done — tests run, files committed
