@@ -76,6 +76,11 @@ class Waku:
         def _capture(kind, ev):
             if kind == "gate":
                 captured["gate"] = {"decision": ev.get("decision"), "reason": ev.get("reason")}
+            elif kind == "route":
+                # the small-model route must not clobber a real retrieval-gate
+                # decision: it's only the fallback when no gate decision came
+                captured.setdefault("gate", {"decision": ev.get("decision"),
+                                             "reason": ev.get("reason")})
             elif kind == "text":
                 draft_parts.append(ev.get("delta", ""))
         notify = compose(observer, self.tracer.event, _capture)
@@ -110,14 +115,18 @@ class Waku:
                     task_hint = re.search(
                         r"\b(сделай|создай|напиши|почини|исправь|разработай|установи|"
                         r"поставь|настрой|собери|деплой|проверь|протестируй|запусти|"
-                        r"скрипт|код|проект|задача|флоу|найди в интернете|поиск)\b",
+                        r"скрипт|код|проект|задача|флоу|найди в интернете|поиск|"
+                        r"запланируй|заблокируй|встреч|напомни|запомни|сохран|"
+                        r"отправь|свяжись|сообщ|web|block|book|schedule|remind|"
+                        r"remember|save|find|search|send|message|event|session|"
+                        r"command|create|make|терминал|файл|папк)\b",
                         user_message.lower())
                     use_small = (len(user_message) < 400 and not task_hint
                                  and self.settings.small_model)
                     model = self.settings.small_model if use_small else self.settings.model
                     if use_small:
-                        notify("gate", {"decision": "small_model",
-                                        "reason": "короткое разговорное сообщение"})
+                        notify("route", {"decision": "small_model",
+                                         "reason": "короткое разговорное сообщение"})
                     result = None
                     used_up = False
                     for _rnd in range(1, max_rounds + 1):
@@ -204,18 +213,26 @@ class Waku:
                 # to save. With cons_lock we run it non-blocking and skip the
                 # round entirely if another turn is consolidating — leftovers
                 # stay unconsolidated and the next run picks them up.
+                # It ALSO must not hold the turn hostage: the user sees the full
+                # reply and expects "GORD печатает" to end NOW. Consolidation
+                # (an LLM call, up to 120s) used to run inside the turn, so the
+                # busy badge, the typing indicator and the Stop button stayed
+                # live for minutes after the answer — "кнопка остановить не
+                # работает" was this phase, not the loop. It now runs on a
+                # daemon thread: the turn ends, the UI clears instantly, and
+                # memory catches up in the background.
                 if self.memory is not None:
                     def _heavy() -> None:
-                        self.memory.maybe_consolidate(notify=notify)
-                        self.memory.export_markdown()   # keep MEMORY.md in sync
-
-                    if cons_lock is None:
-                        _heavy()
-                    elif cons_lock.acquire(blocking=False):
                         try:
-                            _heavy()
+                            self.memory.maybe_consolidate(notify=notify)
+                            self.memory.export_markdown()   # keep MEMORY.md in sync
                         finally:
-                            cons_lock.release()
+                            if cons_lock is not None:
+                                cons_lock.release()
+
+                    if (stop_event is None or not stop_event.is_set()) \
+                            and (cons_lock is None or cons_lock.acquire(blocking=False)):
+                        threading.Thread(target=_heavy, daemon=True).start()
 
             self.tracer.end_turn(result.reply, result.iterations)
             return result
