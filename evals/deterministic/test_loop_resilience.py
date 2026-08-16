@@ -187,3 +187,77 @@ def test_cancel_kills_a_running_command(tmp_path):
     elapsed = _time.monotonic() - t0
     assert "остановлена" in out
     assert elapsed < 15, f"cancel заняло {elapsed:.1f}с — должно быть мгновенным"
+
+
+def test_stop_event_aborts_even_before_the_first_call(tmp_path):
+    """A Stop can arrive while the previous turn is still finishing — the
+    loop must NOT open a network call at all: stop_event is checked at every
+    boundary, including the top of _call and the top of every iteration."""
+    import threading
+
+    from waku.loop.agent import TurnStopped
+
+    called = []
+
+    class _NeverClient:
+        def __init__(self):
+            self.messages = SimpleNamespace(stream=self._never, create=self._never)
+
+        def _never(self, **kwargs):
+            called.append(kwargs)
+            raise AssertionError("стоп уже нажат — модель вызывать нельзя")
+
+    stop = threading.Event()
+    stop.set()
+    try:
+        _loop([{"role": "user", "content": "привет"}], _NeverClient(), stop_event=stop)
+        raise AssertionError("TurnStopped не поднят")
+    except TurnStopped:
+        pass
+    assert not called, "сетевой вызов состоялся вопреки стопу"
+
+
+def test_stop_event_aborts_between_tool_steps(tmp_path):
+    """Stop while the model is mid-loop (tools already ran, more coming):
+    the flag is checked before acting on the NEXT tool call — the turn dies
+    at the boundary instead of executing the whole script."""
+    import threading
+
+    from waku.loop.agent import TurnStopped
+    from waku.tools.registry import Tool, ToolRegistry
+
+    stop = threading.Event()
+
+    def _tool():
+        stop.set()  # the "user" presses Stop during the first tool
+        return "готово"
+
+    reg = ToolRegistry()
+    reg.register(Tool("quick_tool", "работа", {"type": "object",
+                                               "properties": {}, "required": []}, _tool))
+
+    executed = []
+
+    class _ThenClient:
+        def __init__(self):
+            self._i = 0
+            self.messages = SimpleNamespace(stream=self._never, create=self._create)
+
+        def _never(self, **kwargs):
+            raise RuntimeError("never")
+
+        def _create(self, **kwargs):
+            if self._i == 0:
+                self._i = 1
+                return response([tool_block("quick_tool", {})])
+            return response([tool_block("quick_tool", {})])
+
+    try:
+        run_loop(
+            client=_ThenClient(), model="test", system="offline",
+            messages=[{"role": "user", "content": "работай"}],
+            tools=reg, stop_event=stop)
+        raise AssertionError("TurnStopped не поднят")
+    except TurnStopped:
+        pass
+    assert len(executed) == 0

@@ -53,6 +53,13 @@ class LoopResult:
     iterations: int = 0
 
 
+class TurnStopped(BaseException):
+    """Raised by the loop itself when `stop_event` is set — the gateway
+    catches it and reports the turn as stopped. Stops are checked at every
+    boundary (before LLM calls, before/after tools, before the reply), so
+    the button works even when observers are silent or the model hangs."""
+
+
 def run_loop(
     client: anthropic.Anthropic,
     model: str,
@@ -63,6 +70,7 @@ def run_loop(
     max_tokens: int = 2048,
     observer: Observer | None = None,
     stream: bool = False,
+    stop_event: threading.Event | None = None,
 ) -> LoopResult:
     """Run one agent turn. `messages` is mutated in place — after the call it
     contains the full working memory of the turn (assistant thoughts, tool
@@ -70,7 +78,14 @@ def run_loop(
 
     stream=True emits the assistant's text as it's generated (notify("text",
     {"delta": ...})) so a gateway can show it appear token by token — used by
-    the dashboard. Falls back to a single call for clients without streaming."""
+    the dashboard. Falls back to a single call for clients without streaming.
+
+    stop_event (optional): a threading.Event the gateway sets on Stop. Checked
+    at every loop boundary — a set flag aborts instantly, no matter what phase
+    the turn is in (LLM wait, tool run, reply)."""
+    def _stopped() -> None:
+        if stop_event is not None and stop_event.is_set():
+            raise TurnStopped()
     notify = observer or (lambda kind, ev: None)
     result = LoopResult(reply="")
     can_stream = stream and hasattr(client.messages, "stream")
@@ -117,6 +132,11 @@ def run_loop(
 
     def _call() -> Any:
         with _PARALLEL:
+            _stopped()  # a Stop that arrived while the model was thinking
+            # one observer ping before the network call: a Stop pressed while
+            # the model is still thinking aborts instantly instead of waiting
+            # for the first token (or a 120s non-stream fallback)
+            notify("pre_call", {})
             if can_stream:
                 try:
                     with client.messages.stream(
@@ -142,6 +162,7 @@ def run_loop(
             )
 
     for iteration in range(1, max_iterations + 1):
+        _stopped()  # Stop sets the flag → abort instantly at every boundary
         result.iterations = iteration
 
         # ---- reason: one LLM call with the current working memory
@@ -174,15 +195,18 @@ def run_loop(
         total_chars += len(str(messages[-1]))
 
         tool_uses = [b for b in response.content if b.type == "tool_use"]
+        _stopped()  # Stop pressed while the model answered → don't act on it
 
         # ---- guardrail 1: no tool calls → the model is talking to the human
         if not tool_uses:
+            _stopped()
             result.reply = "".join(b.text for b in response.content if b.type == "text")
             return result
 
         # ---- act: execute each requested tool; observe: feed results back
         tool_results = []
         for call in tool_uses:
+            _stopped()  # Stop between tool steps → skip the rest
             # A LONG tool run (npm install, ffmpeg download, a slow deploy)
             # is silent to the gateway and the silence-watchdog would kill a
             # perfectly healthy turn. A background tick every HEARTBEAT_SECS

@@ -52,7 +52,8 @@ class Waku:
     def respond(self, user_message: str, observer: Observer | None = None,
                 source: str = "cli", stream: bool = False,
                 db_lock: threading.Lock | None = None,
-                cons_lock: threading.Lock | None = None) -> LoopResult:
+                cons_lock: threading.Lock | None = None,
+                stop_event: threading.Event | None = None) -> LoopResult:
         """One full turn: assemble working memory → run the loop → persist.        `source` tags which gateway the message arrived through (cli / voice /
         telegram / dashboard), so the unified chat can show its origin.
         `stream=True` streams the reply text token by token to the observer.
@@ -114,6 +115,7 @@ class Waku:
                             max_tokens=self.settings.max_tokens,
                             observer=notify,
                             stream=stream,
+                            stop_event=stop_event,
                         )
                         if result.iterations < self.settings.max_iterations or not result.tool_calls:
                             break  # the model finished on its own — done

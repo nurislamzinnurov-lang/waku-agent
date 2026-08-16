@@ -275,6 +275,8 @@ def _run_turn(sid: str, user: str) -> None:
         answering through a plain (non-streaming) call — the exact bug where
         'Стоп' looks dead."""
 
+    from waku.loop.agent import TurnStopped
+
     # Silence watchdog: if the model produces NO event for a long time (a
     # hung provider call, a stalled SDK, a dead thread), force-stop the turn
     # instead of letting the chat show "GORD печатает" forever. The window
@@ -332,8 +334,9 @@ def _run_turn(sid: str, user: str) -> None:
         threading.Thread(target=watchdog, daemon=True).start()
         view = _view_for(sid)
         result = view.respond(user, observer=observer, source="gui",
-                              stream=True, db_lock=_db_lock, cons_lock=_cons_lock)
-    except StopTurn:
+                              stream=True, db_lock=_db_lock, cons_lock=_cons_lock,
+                              stop_event=ev_stop)
+    except (StopTurn, TurnStopped):
         push("stopped", sid=sid)
     except Exception as exc:  # BLE001: surface as text, keep the window alive
         push("error", sid=sid, error=str(exc))
