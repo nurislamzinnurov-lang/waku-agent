@@ -1353,15 +1353,19 @@ function handle(ev) {
       updateTypingDetail(sid, lastToolBySid[sid]);
       addItemTo(sid, { kind: "event", html: `— ${esc(lastToolBySid[sid])}` });
       break;
-    case "heartbeat":
-      showTyping();
+    case "heartbeat": {
       const hbMin = Math.floor(ev.secs / 60);
-      const hbSec = ev.secs < 60
+      const hbStr = ev.secs < 60
         ? `${ev.secs} сек`
         : `${hbMin} мин ${ev.secs - hbMin * 60} сек`;
-      lastToolBySid[sid] = `${ev.tool || "работаю"} · ${hbSec}`;
-      updateTypingDetail(sid, lastToolBySid[sid]);
+      lastToolBySid[sid] = `${ev.tool || "работаю"} · ${hbStr}`;
+      // CRITICAL: never touch the typing indicator of the OPEN chat with
+      // events from another sid — the busy chat 1's ticks must not fake a
+      // running status in chat 2. Update only its in-memory record (which
+      // openSession restores when the user actually returns there).
+      if (isActive(sid)) updateTypingDetail(sid, lastToolBySid[sid]);
       break;
+    }
     case "reset":
       streamReset(sid);
       if (isActive(sid)) addEvent("— стрим перезапущен (фолбэк), дописываю ответ…");
