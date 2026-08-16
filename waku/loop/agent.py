@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -26,6 +28,10 @@ from typing import Any
 import anthropic
 
 from waku.tools.registry import ToolRegistry
+
+# How often a long-running tool emits a heartbeat so the silence-watchdog
+# never mistakes busy work for a dead turn (see the act step below).
+HEARTBEAT_SECS = 20.0
 
 # Observers let the gateway show tool calls live and let ops/tracing record
 # them — without either being wired into the loop's logic.
@@ -177,7 +183,25 @@ def run_loop(
         # ---- act: execute each requested tool; observe: feed results back
         tool_results = []
         for call in tool_uses:
-            output = tools.execute(call.name, call.input, notify=notify)
+            # A LONG tool run (npm install, ffmpeg download, a slow deploy)
+            # is silent to the gateway and the silence-watchdog would kill a
+            # perfectly healthy turn. A background tick every 20s keeps the
+            # turn alive and tells the UI "still working, N sec in".
+            _hb_stop = threading.Event()
+            _hb_started = time.monotonic()
+
+            def _heartbeat(name: str = call.name) -> None:
+                while not _hb_stop.wait(HEARTBEAT_SECS):
+                    notify("heartbeat", {"tool": name,
+                                         "secs": int(time.monotonic() - _hb_started)})
+
+            hb = threading.Thread(target=_heartbeat, daemon=True)
+            hb.start()
+            try:
+                output = tools.execute(call.name, call.input, notify=notify)
+            finally:
+                _hb_stop.set()
+                hb.join(timeout=2.0)
             if output is not None and len(output) > 40_000:
                 output = output[:40_000] + "\n[...вывод обрезан: слишком большой для контекста...]"
             event = {"tool": call.name, "args": call.input, "output": output}

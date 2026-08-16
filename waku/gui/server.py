@@ -309,6 +309,10 @@ def _run_turn(sid: str, user: str) -> None:
             push("tool", sid=sid, **_render_tool(ev))
         elif kind == "gate":
             pass  # gate decisions stay in traces; they are noise in the chat
+        elif kind == "heartbeat":
+            # a long tool is still working: keep the "печатает · тул · N сек"
+            # status line fresh instead of the static last-tool label
+            push("heartbeat", sid=sid, tool=ev.get("tool", ""), secs=ev.get("secs", 0))
         elif kind == "consolidation":
             push("consolidation", sid=sid, new_facts=ev.get("new_facts", 0))
         elif kind == "stream_fallback":

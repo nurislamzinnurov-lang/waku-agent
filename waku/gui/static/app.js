@@ -1335,6 +1335,14 @@ function handle(ev) {
       updateTypingDetail(sid, toolLabel(ev));
       addItemTo(sid, { kind: "event", html: `— ${esc(toolLabel(ev))}` });
       break;
+    case "heartbeat":
+      showTyping();
+      const hbMin = Math.floor(ev.secs / 60);
+      const hb = ev.secs < 60
+        ? `${ev.secs} сек`
+        : `${hbMin} мин ${ev.secs - hbMin * 60} сек`;
+      updateTypingDetail(sid, `${ev.tool || "работаю"} · ${hb}`);
+      break;
     case "reset":
       streamReset(sid);
       if (isActive(sid)) addEvent("— стрим перезапущен (фолбэк), дописываю ответ…");

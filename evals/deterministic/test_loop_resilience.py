@@ -119,3 +119,50 @@ def test_same_tool_twice_in_a_row_stops_turn(tmp_path):
     out = _loop([{"role": "user", "content": "ищи"}], _SpinClient())
     assert "зациклился" in out.reply
     assert out.iterations == 2
+
+
+def test_long_tool_emits_heartbeats_keeping_the_turn_alive(tmp_path, monkeypatch):
+    """A tool that runs for seconds (npm install, ffmpeg download) is silent
+    to the gateway — the silence-watchdog would kill a healthy turn. The
+    loop must emit heartbeat events for as long as the tool works."""
+    import threading
+    import time
+
+    import waku.loop.agent as agent_mod
+    from waku.tools.registry import Tool, ToolRegistry
+
+    monkeypatch.setattr(agent_mod, "HEARTBEAT_SECS", 0.05)
+
+    events = []
+
+    def _slow():
+        time.sleep(0.30)
+        return "ok"
+
+    reg = ToolRegistry()
+    reg.register(Tool("slow_tool", "занят работой", {"type": "object",
+                                                     "properties": {}, "required": []}, _slow))
+
+    class _ToolClient:
+        def __init__(self):
+            self._i = 0
+            self.messages = SimpleNamespace(stream=self._stream, create=self._create)
+
+        def _stream(self, **kwargs):
+            return _BrokenStream(RuntimeError("never"))
+
+        def _create(self, **kwargs):
+            if self._i == 0:
+                self._i = 1
+                return response([tool_block("slow_tool", {})])
+            return response([text_block("итог")])
+
+    out = run_loop(
+        client=_ToolClient(), model="test", system="offline",
+        messages=[{"role": "user", "content": "поработай"}],
+        tools=reg, observer=lambda kind, ev: events.append((kind, ev)))
+    assert out.reply == "итог"
+    hb = [ev for kind, ev in events if kind == "heartbeat"]
+    assert len(hb) >= 2, f"только {len(hb)} heartbeat за 0.3с тула"
+    assert hb[0]["tool"] == "slow_tool" and hb[0]["secs"] >= 0
+    assert not threading.current_thread().daemon  # sanity: we're the main thread
