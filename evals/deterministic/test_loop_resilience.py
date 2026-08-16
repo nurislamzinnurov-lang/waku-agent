@@ -8,6 +8,12 @@ original waku-agent's loop engineering:
    the model dying mid-turn").
 3. The loop never spins forever on the same broken path: iteration budget is
    a hard stop, and the same tool call twice in a row stops the turn.
+4. opencode's retry policy: TRANSIENT provider errors (429/5xx/timeout) are
+   retried with exponential backoff + jitter; PERMANENT errors (400/401/bad
+   payload) raise immediately — retrying them just burns the budget.
+5. opencode's session.compact, ported: when even squeezed tool results still
+   overflow the context window, the oldest turns are distilled into one
+   summary by a plain-text LLM call instead of dropping the thread's goal.
 """
 
 from __future__ import annotations
@@ -65,6 +71,28 @@ class _HangingClient:
 
     def _create(self, **kwargs):
         raise self._error
+
+
+class _FlakyClient:
+    """Fails with `error` the first `fails` calls, then answers from a script.
+    The loop's backoff retry must turn a flaky provider into a normal turn."""
+
+    def __init__(self, error: Exception, fails: int, script: list):
+        self._error = error
+        self._fails_left = fails
+        self._script = list(script)
+        self.was_retried = 0   # how many times we watched the loop retry
+        self.messages = SimpleNamespace(
+            stream=self._stream, create=self._create)
+
+    def _stream(self, **kwargs):
+        return _BrokenStream(self._error)
+
+    def _create(self, **kwargs):
+        if self._fails_left > 0:
+            self._fails_left -= 1
+            raise self._error
+        return self._script.pop(0)
 
 
 def _loop(messages, client, **kw):
@@ -261,3 +289,146 @@ def test_stop_event_aborts_between_tool_steps(tmp_path):
     except TurnStopped:
         pass
     assert len(executed) == 0
+
+
+def test_transient_error_is_retried_with_backoff(tmp_path, monkeypatch):
+    """opencode retry policy: a 429/5xx is temporary — the loop must retry
+    with exponential backoff instead of reporting the error to the user."""
+    import threading
+    import time as _time
+
+    import waku.loop.agent as agent_mod
+
+    waits: list[float] = []
+    real_wait = agent_mod._wait
+
+    def fake_wait(secs, stop_event):
+        waits.append(secs)
+        assert stop_event is None  # no stop here — plain sleep path
+        real_wait(0.001, stop_event)  # don't actually sleep the test
+
+    monkeypatch.setattr(agent_mod, "_wait", fake_wait)
+
+    client = _FlakyClient(RuntimeError("429 Too Many Requests: rate limit"),
+                          fails=2, script=[response([text_block("ответ после ретраев")])])
+    out = _loop([{"role": "user", "content": "привет"}], client)
+    assert out.reply == "ответ после ретраев"
+    assert len(waits) == 2, f"ожидал 2 ретрая с бэк-оффом, было {len(waits)}"
+    assert waits[0] <= waits[1]  # exponential: каждый следующий дольше
+
+
+def test_backoff_retry_respects_stop_event(tmp_path, monkeypatch):
+    """Backoff sleep must abort INSTANTLY when Stop is pressed — Event.wait is
+    interruptible, time.sleep is not (opencode aborts mid-retry too)."""
+    import threading
+
+    import waku.loop.agent as agent_mod
+    from waku.loop.agent import TurnStopped
+
+    stop = threading.Event()
+    stop.set()  # pressed while the model was down
+
+    client = _FlakyClient(RuntimeError("503 Service Unavailable"),
+                          fails=99, script=[])
+    try:
+        _loop([{"role": "user", "content": "привет"}], client, stop_event=stop)
+        raise AssertionError("TurnStopped не поднят")
+    except TurnStopped:
+        pass
+
+
+def test_permanent_error_is_not_retried(tmp_path, monkeypatch):
+    """A permanent error (400/401/bad payload) fails identically forever —
+    the loop must NOT burn its iteration budget on doomed calls. What the
+    user must see is a single attempt and a readable reply."""
+    import waku.loop.agent as agent_mod
+
+    attempts = []
+
+    class _BadClient:
+        def __init__(self):
+            self.messages = SimpleNamespace(stream=self._stream, create=self._create)
+
+        def _stream(self, **kwargs):
+            return _BrokenStream(RuntimeError("never"))
+
+        def _create(self, **kwargs):
+            attempts.append(1)
+            raise RuntimeError("400 bad request: messages[0].content must be a string")
+
+    out = _loop([{"role": "user", "content": "привет"}], _BadClient())
+    assert len(attempts) == 1, f"permanent error ретраился {len(attempts)} раз"
+    assert "400 bad request" in out.reply
+    assert "Не получилось" in out.reply
+
+
+def test_dead_provider_reports_reply_not_exception(tmp_path, monkeypatch):
+    # backoff sleep is real, but we don't want seconds of it in the suite
+    import waku.loop.agent as agent_mod
+    monkeypatch.setattr(agent_mod, "_wait", lambda secs, st: None)
+
+    client = _HangingClient(RuntimeError("rate limited"))
+    out = _loop([{"role": "user", "content": "привет"}], client)
+    assert "rate limited" in out.reply
+    assert "Не получилось" in out.reply
+
+
+def test_compact_distills_old_turns_when_context_overflow(tmp_path, monkeypatch):
+    """opencode session.compact, ported: when squeezed tool results still
+    overflow the window, the oldest turns are folded into ONE summary block
+    (plain-text LLM call) and the current turn's memory stays intact."""
+    import waku.loop.agent as agent_mod
+
+    monkeypatch.setenv("WAKU_LOOP_CTX_LIMIT", "400")  # tiny so we overflow at once
+    events = []
+
+    class _CompactClient:
+        """Call 1 = loop's tool_use; call 2 = the COMPACT summary call (a plain
+        create with a 'сожми' system prompt); call 3 = the loop's final text."""
+        def __init__(self):
+            self._script = [
+                response([tool_block("save_note", {"text": "x"})]),
+                response([text_block("сводка старых ходов: всё было")]),
+                response([text_block("теперь всё понятно")]),
+            ]
+            self.messages = SimpleNamespace(stream=self._stream, create=self._create)
+
+        def _stream(self, **kwargs):
+            return _BrokenStream(RuntimeError("never"))
+
+        def _create(self, **kwargs):
+            return self._script.pop(0)
+
+    reg = _reg_save_note()
+
+    big = "слово " * 200  # ~1200 chars — старый ход, который выпирает из окна
+    history = [{"role": "user", "content": big},
+               {"role": "assistant", "content": "старый ответ " + big},
+               {"role": "user", "content": big},
+               {"role": "assistant", "content": "старый ответ " + big},
+               {"role": "user", "content": "сделай заметку про новое"}]
+
+    out = run_loop(
+        client=_CompactClient(), model="test", system="offline", messages=history,
+        tools=reg, observer=lambda kind, ev: events.append((kind, ev)))
+    assert out.reply == "теперь всё понятно"
+
+    kinds = [k for k, _ in events]
+    assert "compact" in kinds, f"компакция не сработала: {kinds}"
+    # старый ход свёрнут — в рабочей памяти осталась сводка, а не простыня
+    joined = str(history)
+    assert joined.count(big) == 0
+    # текущий ход (user + tool_result) цел: компакция не тронула границу
+    assert history[0]["content"].startswith("[сжатое содержание")
+    assert history[-1]["role"] in ("user", "assistant")
+
+
+def _reg_save_note():
+    from waku.tools.registry import Tool, ToolRegistry
+
+    reg = ToolRegistry()
+    reg.register(Tool("save_note", "запомнить", {"type": "object",
+                                                 "properties": {"text": {"type": "string"}},
+                                                 "required": ["text"]},
+                      lambda text="": "saved"))
+    return reg

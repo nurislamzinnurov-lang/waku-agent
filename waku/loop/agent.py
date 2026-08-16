@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import threading
 import time
 from collections.abc import Callable
@@ -28,6 +29,30 @@ from typing import Any
 import anthropic
 
 from waku.tools.registry import ToolRegistry
+
+# Transient provider errors are retried with backoff (opencode's loop does the
+# same: 429/5xx/timeouts are temporary — a moment later the same call works).
+# EVERYTHING else (400 bad request, 401 auth, malformed payload) is permanent:
+# retrying it just burns the iteration budget on a call that will fail
+# identically forever, so the loop stops the turn politely instead.
+_RETRY_HINTS = ("429", "500", "502", "503", "504", "rate limit", "quota",
+                "overload", "busy", "timeout", "timed out", "connection",
+                "econnreset", "peer closed", "socket", "temporary", "try again")
+
+
+def _is_transient(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(hint in msg for hint in _RETRY_HINTS)
+
+
+def _wait(secs: float, stop_event: threading.Event | None) -> None:
+    """Backoff sleep that a Stop aborts instantly: Event.wait is interruptible,
+    time.sleep is not — a Stop pressed mid-backoff must not wait out the delay."""
+    if stop_event is not None:
+        if stop_event.wait(secs):
+            raise TurnStopped()
+    else:
+        time.sleep(secs)
 
 # How often a long-running tool emits a heartbeat so the silence-watchdog
 # never mistakes busy work for a dead turn (see the act step below).
@@ -91,14 +116,17 @@ def run_loop(
     can_stream = stream and hasattr(client.messages, "stream")
     ctx_limit = int(os.getenv("WAKU_LOOP_CTX_LIMIT", "90000"))
     last_seen: dict[str, Any] | None = None
+    _compacted = False  # LLM-compaction of old turns runs AT MOST once per turn
     # The tool schema list is identical on every iteration — build it once
     # instead of re-serializing the whole registry per LLM call.
     tool_schemas = tools.schemas()
     # Cached character total of all messages: maintained incrementally by the
     # two append sites and _squeeze, so the context estimate is O(1) instead
     # of re-stringifying the whole working memory every iteration (which
-    # re-scans 100k+ chars on every tool step of a long loop).
-    total_chars = 0
+    # re-scans 100k+ chars on every tool step of a long loop). The incoming
+    # history is counted ONCE here — otherwise the window feels empty and the
+    # squeeze/compact guards never fire on a long restored session.
+    total_chars = sum(len(str(m)) for m in messages)
 
     def _est_tokens() -> int:
         # cheap proxy: 4 chars ~ 1 token; good enough to keep the context
@@ -118,7 +146,8 @@ def run_loop(
             for m in messages[1:][::-1]:
                 content = m.get("content")
                 if isinstance(content, list) and content and isinstance(content[0], dict) \
-                        and content[0].get("type") == "tool_result":
+                        and content[0].get("type") == "tool_result" \
+                        and "[результат тула сжат" not in (content[0].get("content") or ""):
                     before = len(str(m))
                     m["content"] = [{"type": "tool_result",
                                      "tool_use_id": content[0].get("tool_use_id", ""),
@@ -130,6 +159,53 @@ def run_loop(
                 break
         notify("ctx_squeeze", {"est_tokens": _est_tokens(), "limit": ctx_limit})
 
+    def _compact() -> None:
+        # opencode's session.compact, ported: when even squeezed tool results
+        # don't fit the window, the OLDEST user/assistant turns are distilled
+        # into ONE compact summary block by a plain-text LLM call instead of
+        # trimming the context to a stunted tail that forgets the goal. The
+        # current turn's working memory (tool_use/tool_result pairing) stays
+        # intact — only history BEFORE the current user message is folded.
+        # Best-effort: a failed summary call must never kill the turn.
+        nonlocal total_chars, _compacted
+        if _compacted:
+            return
+        boundary = None
+        for i in range(len(messages) - 1, -1, -1):
+            if messages[i].get("role") == "user" and isinstance(messages[i].get("content"), str):
+                boundary = i
+                break
+        if boundary is None or boundary < 3:
+            return  # nothing old enough to fold
+        text_parts = []
+        for m in messages[:boundary]:
+            content = m.get("content")
+            if isinstance(content, str):
+                text_parts.append(f"{m['role']}: {content}")
+        body = "\n".join(text_parts)
+        if len(body) < 2000:
+            return  # not worth a call
+        _stopped()
+        try:
+            with _PARALLEL:
+                resp = client.messages.create(
+                    model=model, max_tokens=1024,
+                    system=("Сожми историю диалога в короткую сводку: о чём говорили, "
+                            "что решено, что сделано. По-русски, 3-6 предложений, только факты."),
+                    messages=[{"role": "user", "content": body[:80_000]}],
+                )
+            summary = "".join(b.text for b in resp.content if b.type == "text").strip()
+        except Exception:
+            return  # compaction is best-effort — the turn survives it
+        if not summary:
+            return
+        _compacted = True
+        removed = sum(len(str(m)) for m in messages[:boundary])
+        messages[:boundary] = [{"role": "user",
+                                "content": f"[сжатое содержание более ранних сообщений]\n{summary}"}]
+        total_chars = total_chars - removed + len(str(messages[0]))
+        notify("compact", {"kept": len(messages), "summary": summary[:200]})
+
     def _call() -> Any:
         with _PARALLEL:
             _stopped()  # a Stop that arrived while the model was thinking
@@ -137,29 +213,53 @@ def run_loop(
             # the model is still thinking aborts instantly instead of waiting
             # for the first token (or a 120s non-stream fallback)
             notify("pre_call", {})
-            if can_stream:
+            # Transient errors (429/5xx/timeouts) are retried with exponential
+            # backoff + jitter — the opencode loop's retry policy: a rate
+            # limit or a 502 is temporary, the next attempt often succeeds.
+            # Permanent errors (400/401/bad payload) raise immediately: they
+            # fail identically forever, so the loop reports them instead of
+            # burning the iteration budget on doomed calls.
+            max_retries = int(os.getenv("WAKU_LLM_RETRIES", "2"))
+            backoff = float(os.getenv("WAKU_LLM_BACKOFF", "1.0"))
+
+            def _attempt() -> Any:
+                if can_stream:
+                    try:
+                        with client.messages.stream(
+                            model=model, system=system, messages=messages,
+                            tools=tool_schemas, max_tokens=max_tokens,
+                            on_open=lambda s: notify("stream_open", {"stream": s}),
+                        ) as s:
+                            for delta in s.text_stream:
+                                notify("text", {"delta": delta})
+                            return s.get_final_message()
+                    except Exception as exc:
+                        # the original waku principle: ANY streaming hiccup falls
+                        # back to one plain (non-streaming) call instead of dying
+                        # or silently repeating the broken path
+                        notify("stream_fallback", {"iteration": iteration, "error": str(exc)[:200]})
+                        return client.messages.create(
+                            model=model, system=system, messages=messages,
+                            tools=tool_schemas, max_tokens=max_tokens,
+                        )
+                return client.messages.create(
+                    model=model, system=system, messages=messages,
+                    tools=tool_schemas, max_tokens=max_tokens,
+                )
+
+            attempt = 0
+            while True:
+                _stopped()
                 try:
-                    with client.messages.stream(
-                        model=model, system=system, messages=messages,
-                        tools=tool_schemas, max_tokens=max_tokens,
-                        on_open=lambda s: notify("stream_open", {"stream": s}),
-                    ) as s:
-                        for delta in s.text_stream:
-                            notify("text", {"delta": delta})
-                        return s.get_final_message()
+                    return _attempt()
                 except Exception as exc:
-                    # the original waku principle: ANY streaming hiccup falls
-                    # back to one plain (non-streaming) call instead of dying
-                    # or silently repeating the broken path
-                    notify("stream_fallback", {"iteration": iteration, "error": str(exc)[:200]})
-                    return client.messages.create(
-                        model=model, system=system, messages=messages,
-                        tools=tool_schemas, max_tokens=max_tokens,
-                    )
-            return client.messages.create(
-                model=model, system=system, messages=messages,
-                tools=tool_schemas, max_tokens=max_tokens,
-            )
+                    if not _is_transient(exc) or attempt >= max_retries:
+                        raise
+                    attempt += 1
+                    delay = backoff * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
+                    notify("llm_retry", {"attempt": attempt, "of": max_retries,
+                                         "error": str(exc)[:200], "backoff": round(delay, 2)})
+                    _wait(delay, stop_event)
 
     for iteration in range(1, max_iterations + 1):
         _stopped()  # Stop sets the flag → abort instantly at every boundary
@@ -178,8 +278,11 @@ def run_loop(
                 result.reply = (f"Не получилось достучаться до модели: {err}\n"
                                 "Проверь, жив ли ключ (Настройки → статус), и попробуй ещё раз.")
                 return result
-            # transient API hiccup mid-loop: one retry, then give up politely
-            if iteration >= max_iterations:
+            # a transient API hiccup mid-loop: either it got its backoff
+            # retries inside _call already, or this is the last iteration —
+            # give up politely either way (never spin the whole budget on a
+            # call that will keep failing)
+            if iteration >= max_iterations or not _is_transient(exc):
                 notify("loop_error", {"iteration": iteration, "error": str(exc)[:200]})
                 result.reply = ("Похоже, я сломался посреди работы: "
                                 f"{str(exc)[:200]}.\nПрогресс этой задачи сохранён — скажи "
@@ -258,9 +361,13 @@ def run_loop(
             return result
         last_seen = tool_uses
 
-        # keep the context window from growing forever on a long tool chain
+        # keep the context window from growing forever on a long tool chain:
+        # first squeeze (cheap, drops tool bodies), then compact (one LLM call
+        # that distills the OLDEST turns into a summary — opencode's compact)
         if _est_tokens() > ctx_limit:
             _squeeze()
+            if _est_tokens() > ctx_limit:
+                _compact()
 
     # ---- guardrail 2: ran out of iterations
     result.reply = ("Я упёрся в лимит шагов в этой задаче. Прогресс сохранён — скажи "
