@@ -51,3 +51,33 @@ def test_soul_carries_tg_machine_facts(rules: str) -> None:
     assert "THIS MACHINE" in rules
     assert "Python 3.11" in rules
     assert "127.0.0.1:10808" in rules
+
+
+def test_soul_has_no_such_word_as_no(rules: str) -> None:
+    """The user's iron demand: a legitimate request ALWAYS has a workaround —
+    dead key, blocked route, failed tool — only illegal/directly harmful
+    requests may be refused. GORD must never answer 'не могу'."""
+
+    assert "NO SUCH WORD AS" in rules
+    assert "workaround" in rules
+    assert "NEVER answer" in rules
+    assert "не могу" in rules
+
+
+def test_soul_executive_mode(rules: str) -> None:
+    """The boss's order is executed without hesitation: no 'уверен?', no
+    stalling for approval of the obvious; ambiguity is resolved by the most
+    reasonable interpretation, and the assumption is reported."""
+
+    assert "EXECUTIVE MODE" in rules
+    assert "without hesitation" in rules
+    assert "уверен?" in rules
+
+
+def test_soul_memory_on_disk(rules: str) -> None:
+    """Progress and decisions go to FILES, not the chat: a crash or context
+    loss must not lose the work (the .opencode/memory.md discipline)."""
+
+    assert "MEMORY ON DISK" in rules
+    assert "SOUL.md" in rules
+    assert "checkpoint" in rules

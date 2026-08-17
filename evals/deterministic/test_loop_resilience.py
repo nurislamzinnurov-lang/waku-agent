@@ -423,6 +423,51 @@ def test_compact_distills_old_turns_when_context_overflow(tmp_path, monkeypatch)
     assert history[-1]["role"] in ("user", "assistant")
 
 
+def test_compact_uses_cheap_model_not_flagship(tmp_path, monkeypatch):
+    """Compaction is summarization, not reasoning: run_loop must route the
+    summary call to compact_model (the gate's small model) so 24h sessions
+    don't pay flagship rates for every context fold."""
+    import waku.loop.agent as agent_mod
+
+    monkeypatch.setenv("WAKU_LOOP_CTX_LIMIT", "400")  # tiny so we overflow at once
+    models_seen: list[str] = []
+
+    class _RecordingClient:
+        """Call 1 = tool_use; call 2 = the COMPACT summary; call 3 = final text.
+        Every create() records which model id was asked for."""
+        def __init__(self):
+            self._script = [
+                response([tool_block("save_note", {"text": "x"})]),
+                response([text_block("сводка старых ходов: всё было")]),
+                response([text_block("готово")]),
+            ]
+            self.messages = SimpleNamespace(stream=self._stream, create=self._create)
+
+        def _stream(self, **kwargs):
+            return _BrokenStream(RuntimeError("never"))
+
+        def _create(self, **kwargs):
+            models_seen.append(kwargs.get("model"))
+            return self._script.pop(0)
+
+    reg = _reg_save_note()
+
+    big = "слово " * 200
+    history = [{"role": "user", "content": big},
+               {"role": "assistant", "content": "старый ответ " + big},
+               {"role": "user", "content": big},
+               {"role": "assistant", "content": "старый ответ " + big},
+               {"role": "user", "content": "сделай заметку про новое"}]
+
+    out = run_loop(
+        client=_RecordingClient(), model="glm-5.2", system="offline", messages=history,
+        tools=reg, compact_model="glm-5.2-fast-preview")
+    assert out.reply == "готово"
+    # main loop calls ride the flagship; the compaction call rides the cheap one
+    assert models_seen[0] == "glm-5.2"
+    assert models_seen[1] == "glm-5.2-fast-preview", f"компакция пошла на флагмане: {models_seen}"
+
+
 def _reg_save_note():
     from waku.tools.registry import Tool, ToolRegistry
 

@@ -141,9 +141,21 @@ class Waku:
                             observer=notify,
                             stream=stream,
                             stop_event=stop_event,
+                            compact_model=self.settings.small_model,
                         )
                         if result.iterations < self.settings.max_iterations or not result.tool_calls:
                             break  # the model finished on its own — done
+                        # A round hit the cap AND did real work: checkpoint the
+                        # progress NOW, not only when every round is exhausted.
+                        # A crash/reboot mid-24h-run must not lose the job.
+                        if _rnd > 1 or not used_up:
+                            from waku.ops.longrun import save as checkpoint_save
+                            done = [f"{c['tool']}({c['args']}) -> {c['output'][:200]}"
+                                    for c in result.tool_calls[-3:]]
+                            checkpoint_save(self.settings.home, goal=user_message, done=done,
+                                            notes=f"раунд {_rnd} исчерпал лимит шагов, работа продолжается")
+                            notify("checkpoint", {"round": _rnd,
+                                                  "note": "прогресс сохранён в чекпойнт"})
                         if _rnd == max_rounds:
                             used_up = True  # every round exhausted — checkpoint it
                         else:

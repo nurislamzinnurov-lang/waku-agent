@@ -87,6 +87,8 @@ def make_update_soul_tool(settings) -> Tool:
             return "SOUL.md is at its size limit — edit it in the dashboard instead."
         if "## Learned rules" not in text:
             text = text.rstrip() + "\n\n## Learned rules\n"
+        if rule.casefold() in text.casefold():
+            return f"Already noted — skipping duplicate: {rule}"
         text = text.rstrip() + f"\n- {rule}\n"
         path.write_text(text, encoding="utf-8")
         return f"Noted, I'll remember to: {rule}"

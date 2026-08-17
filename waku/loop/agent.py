@@ -96,6 +96,7 @@ def run_loop(
     observer: Observer | None = None,
     stream: bool = False,
     stop_event: threading.Event | None = None,
+    compact_model: str | None = None,
 ) -> LoopResult:
     """Run one agent turn. `messages` is mutated in place — after the call it
     contains the full working memory of the turn (assistant thoughts, tool
@@ -189,7 +190,10 @@ def run_loop(
         try:
             with _PARALLEL:
                 resp = client.messages.create(
-                    model=model, max_tokens=1024,
+                    # compaction is summarization, not reasoning: use the CHEAP
+                    # model (the gate's small_model) so long sessions don't pay
+                    # flagship rates for every fold
+                    model=compact_model or model, max_tokens=1024,
                     system=("Сожми историю диалога в короткую сводку: о чём говорили, "
                             "что решено, что сделано. По-русски, 3-6 предложений, только факты."),
                     messages=[{"role": "user", "content": body[:80_000]}],
