@@ -35,3 +35,7 @@ dash_out.log
 # Old Windows dashboard log (a stray commit from the first GORD drop)
 .waku-dash.log
 
+# Runtime logs (router on :8787, etc.) — never commit these
+router_*.log
+.deepeval/
+
