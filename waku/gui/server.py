@@ -57,6 +57,8 @@ _cons_lock = threading.Lock()       # ONE consolidation at a time (heavy, LLM)
 _STOPS: dict[str, threading.Event] = {}   # per-session abort events
 _STREAMS: dict[str, Any] = {}             # per-session live SDK stream (closed on Stop)
 _BUSY: dict[str, bool] = {}         # per-session "a turn is running"
+_TURN_IDS: dict[str, int] = {}      # per-session turn counter (hard-stop races)
+_HARD: dict[str, bool] = {}         # per-session "hard-stopped: UI freed by watchdog"
 _PENDING_TITLES: dict[str, str] = {}  # sid -> first message, shown in sidebar instantly
 _VIEWS: dict[str, "Waku"] = {}      # per-session brain views (own Session, shared parts)
 MAX_VIEWS = 60                      # memory cap: idle session views get dropped
@@ -256,6 +258,8 @@ def _drop_view(sid: str) -> None:
         ev = _STOPS.pop(sid, None)
         _BUSY.pop(sid, None)
         _VIEWS.pop(sid, None)
+        _TURN_IDS.pop(sid, None)
+        _HARD.pop(sid, None)
     if ev is not None:
         ev.set()
 
@@ -268,6 +272,9 @@ def _run_turn(sid: str, user: str) -> None:
     full = ""  # accumulated reply: += per delta (amortized O(n)); building it
     # with "".join(reply_parts) on every token was O(n^2) on long replies
     ev_stop = _stop_event(sid)
+    with _lock:
+        turn_no = _TURN_IDS[sid] = _TURN_IDS.get(sid, 0) + 1
+        _HARD.pop(sid, None)
 
     class StopTurn(BaseException):
         """BaseException on purpose: agent.py's `except Exception` stream
@@ -286,16 +293,30 @@ def _run_turn(sid: str, user: str) -> None:
 
     def watchdog() -> None:
         timeout = _silence_timeout()
-        step = min(5.0, timeout)  # react fast to short timeouts, cheap for long ones
+        step = min(1.0, timeout)  # poll fast: Stop must be felt in ~seconds
+        stop_at = None  # when Stop was pressed (monotonic), for the hard-stop grace
         while not finished.wait(step):
             if ev_stop.is_set():
-                return
+                # Stop pressed. The flag + stream-close cover the normal path
+                # (the worker raises at the next boundary and unwinds in
+                # seconds). But a turn stuck BEFORE the stream opens (a
+                # 20-60s TTFT wait) or inside the non-stream fallback call
+                # CANNOT be interrupted that way — the SDK socket read just
+                # blocks. After a short grace we hard-stop: free the UI so
+                # Stop always works, even when the thread can't be killed.
+                if stop_at is None:
+                    stop_at = time.monotonic()
+                if time.monotonic() - stop_at > _stop_grace():
+                    _hard_stop(sid, turn_no)
+                    return
+                continue
             if time.monotonic() - last_activity[0] > timeout:
                 push("error", sid=sid,
                      error=f"ответ молчал больше {int(timeout // 60)} мин — принудительно остановил. "
                            "Попробуй ещё раз или смени модель.")
                 ev_stop.set()
-                return
+                stop_at = time.monotonic()  # then a grace, then hard-stop
+                continue
 
     def observer(kind: str, ev: dict) -> None:
         nonlocal full
@@ -360,9 +381,18 @@ def _run_turn(sid: str, user: str) -> None:
         finished.set()  # dead man's switch: watchdog must not outlive the turn
         ev_stop.clear()
         with _lock:
-            _BUSY[sid] = False
-            _STREAMS.pop(sid, None)
-        push("busy", sid=sid, busy=False)
+            # Only THIS turn may clear busy/streams: if a hard-stop already
+            # freed the UI and a NEW turn started on the same session, the
+            # dying worker must not clobber the newcomer's busy state.
+            mine = _TURN_IDS.get(sid) == turn_no
+            hard = bool(_HARD.get(sid))
+            if mine:
+                if not hard:
+                    _BUSY[sid] = False
+                _STREAMS.pop(sid, None)
+                _TURN_IDS.pop(sid, None)
+        if mine and not hard:
+            push("busy", sid=sid, busy=False)
         try:
             push("sessions", sessions=_sessions_payload())
         except Exception:  # BLE001: a broken sidebar must not eat the turn's end
@@ -406,6 +436,41 @@ def _silence_timeout() -> float:
         return max(30.0, float(os.getenv("WAKU_GUI_SILENCE_TIMEOUT", "240")))
     except ValueError:
         return 240.0
+
+
+def _stop_grace() -> float:
+    """Seconds between Stop and the watchdog's hard-stop. The worker usually
+    unwinds in <1s; the grace covers slow SDK teardown. WAKU_GUI_STOP_GRACE
+    overrides; never below 1s."""
+    try:
+        return max(1.0, float(os.getenv("WAKU_GUI_STOP_GRACE", "8")))
+    except ValueError:
+        return 8.0
+
+
+def _hard_stop(sid: str, turn_no: int) -> None:
+    """Last-resort Stop: a turn stuck in a way no flag or stream-close can
+    interrupt (TTFT wait before the stream object exists, the non-stream
+    fallback call, a dead SDK). Free the UI NOW — the stuck thread is a
+    daemon and dies on its own; its finally sees _HARD and leaves the
+    newcomer's busy state alone."""
+    with _lock:
+        if _TURN_IDS.get(sid) != turn_no:
+            return  # the turn already ended or was replaced — nothing to stop
+        s = _STREAMS.pop(sid, None)
+        _BUSY[sid] = False
+        _HARD[sid] = True
+    if s is not None:
+        try:
+            s.close()
+        except Exception:  # BLE001 — the stream may already be dead
+            pass
+    push("stopped", sid=sid)
+    push("busy", sid=sid, busy=False)
+    try:
+        push("sessions", sessions=_sessions_payload())
+    except Exception:  # BLE001
+        pass
 
 
 # ---------------------------------------------------------------- agents

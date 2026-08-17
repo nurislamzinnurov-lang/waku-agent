@@ -219,6 +219,106 @@ def test_silence_timeout_is_clamped_and_overridable(monkeypatch):
     assert server._silence_timeout() == 500.0
 
 
+def test_stop_hard_stops_a_turn_stuck_before_any_event(monkeypatch):
+    """Regression: 'Стоп не работает'. The turn thread was stuck in a way no
+    flag or stream-close could interrupt (TTFT wait before the stream object
+    exists / non-stream fallback call) — Stop used to appear dead until the
+    provider answered or the 240s silence timer fired. Now the watchdog
+    hard-stops within the grace: the chat says 'stopped' and busy frees, even
+    though the thread itself can't be killed."""
+    import threading
+
+    server._BUSY = {}
+    server._STOPS = {}
+    server._TURN_IDS = {}
+    server._HARD = {}
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "30")
+    monkeypatch.setenv("WAKU_GUI_STOP_GRACE", "1")
+
+    sid = "s-hardstop"
+
+    def fake_respond(user, **kw):
+        # a turn wedged in a provider call: emits NOTHING, never returns
+        time.sleep(30)
+
+    view = type("V", (), {"respond": staticmethod(fake_respond)})()
+    monkeypatch.setattr(server, "_view_for", lambda s: view)
+    monkeypatch.setattr(server, "_session_rows", lambda: [])
+    monkeypatch.setattr(server, "_sessions_payload", lambda: [])
+    monkeypatch.setattr(server, "_stop_grace", lambda: 1.0)
+
+    t = threading.Thread(target=server._run_turn, args=(sid, "ping"))
+    t.start()
+    time.sleep(0.5)                      # let the turn arm its watchdog
+    assert server._abort_turn(sid) is True   # user presses Stop
+
+    deadline = time.monotonic() + 8      # grace 1s + slack — not 30s, not 240s
+    while time.monotonic() < deadline:
+        with sse._cond:
+            events = list(sse._events)
+        if any(e.get("kind") == "stopped" for e in events) and \
+           server._BUSY.get(sid, True) is False:
+            break
+        time.sleep(0.05)
+    with sse._cond:
+        kinds = {e.get("kind") for e in events}
+    assert "stopped" in kinds, f"Stop must free the UI fast, got kinds={kinds}"
+    assert server._BUSY.get(sid, True) is False    # UI free to send again
+    t.join(timeout=0.2)                            # worker still wedged -> daemon
+
+
+def test_new_turn_after_hard_stop_stays_own_busy_state(monkeypatch):
+    """The wedged worker's finally must not clobber a NEW turn started after
+    the hard-stop freed the UI (the old 'Stop doesn't work' mess was also a
+    busy-flag race)."""
+    import threading
+
+    server._BUSY = {}
+    server._STOPS = {}
+    server._TURN_IDS = {}
+    server._HARD = {}
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "30")
+    monkeypatch.setenv("WAKU_GUI_STOP_GRACE", "1")
+
+    sid = "s-race"
+
+    def wedged(user, **kw):
+        time.sleep(2.0)                      # stuck turn, returns after 2s
+
+    def quick(user, **kw):
+        kw["observer"]("text", {"delta": "ok", "full": "ok"})
+        return type("R", (), {"reply": "ok"})()
+    views = {"wedged": type("V", (), {"respond": staticmethod(wedged)})(),
+             "quick": type("V", (), {"respond": staticmethod(quick)})()}
+    current = ["wedged"]
+    monkeypatch.setattr(server, "_view_for",
+                        lambda s: views[current[0]])
+    monkeypatch.setattr(server, "_session_rows", lambda: [])
+    monkeypatch.setattr(server, "_sessions_payload", lambda: [])
+    monkeypatch.setattr(server, "_stop_grace", lambda: 1.0)
+
+    t1 = threading.Thread(target=server._run_turn, args=(sid, "x"))
+    t1.start()
+    time.sleep(0.3)
+    server._abort_turn(sid)
+    # hard-stop fires ~1s later; wait for the UI to free
+    deadline = time.monotonic() + 6
+    while time.monotonic() < deadline and server._BUSY.get(sid, True):
+        time.sleep(0.05)
+    assert server._BUSY.get(sid, False) is False
+
+    current[0] = "quick"                     # a NEW turn now runs on the session
+    t2 = threading.Thread(target=server._run_turn, args=(sid, "y"))
+    t2.start()
+    t2.join(timeout=8)
+    assert not t2.is_alive()
+    t1.join(timeout=4)                       # wedged worker comes back later
+    with sse._cond:
+        kinds = [e.get("kind") for e in sse._events]
+    assert kinds.count("done") == 1          # only the newcomer finished
+    assert server._BUSY.get(sid, False) is False  # busy ended clean
+
+
 def test_sessions_payload_carries_last_at(monkeypatch):
     """The sidebar groups sessions by date (Сегодня/Вчера/…); the grouping is
     done on the client from `last_at`, so the payload must keep the raw

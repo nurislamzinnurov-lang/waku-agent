@@ -1268,7 +1268,13 @@ $("#btn-send").addEventListener("click", send);
 async function send() {
   const text = input.value.trim();
   const sid = state.session;
-  if (!text || busyFor(sid)) return;
+  if (!text) return;
+  if (busyFor(sid)) {
+    // never drop a message silently: the user typed it, they must SEE that
+    // it didn't go anywhere, and what to do about it
+    addEvent("— GORD ещё отвечает: сообщение не отправлено. Нажми «Остановить», чтобы прервать.");
+    return;
+  }
   closeHome();
   input.value = "";
   autoGrow();
