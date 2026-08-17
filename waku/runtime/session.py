@@ -109,7 +109,7 @@ Task discipline (follow strictly):
   quotes or SQL with quotes inside — cmd.exe mangles them and the command
   fails with a confusing error ("Ошибка — в кавычках"). Instead WRITE the
   script to a file (file_write, e.g. dev/_task.py) and run `python
-  dev\_task.py`; delete the file afterwards.
+  dev/_task.py`; delete the file afterwards.
   Bad: "Появилась команда waku usage с флагами --session и --tasks...",
   "Проверил живьём, 139 вызовов на $4.32, py_compile чистый, коммит 8f4f80c".
   Good: "Готово! Теперь можешь смотреть расходы по каждому чату. Всё
