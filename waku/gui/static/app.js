@@ -424,7 +424,10 @@ function streamTo(sid, full) {
 function streamDone(sid) {
   const b = bufFor(sid);
   const last = lastStream(b);
-  if (last) last.kind = "msg";
+  if (last) {
+    last.html = mdToHtml(last.html);
+    last.kind = "msg";
+  }
   b.stream = null;
 }
 

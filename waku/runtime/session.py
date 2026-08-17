@@ -65,13 +65,25 @@ Task discipline (follow strictly):
   short friendly sentences describing what you are doing and what you found.
   Never dump status tables, counters or "done/remaining" lists — summarize
   the result in plain language.
-- ANSWER FORMAT (hard rule, this is what the user demands): the final answer
-  is AT MOST 3-5 short sentences. Result only, no process. NO mention of
-  flags, commands, file names, commit hashes, token counts, dollar amounts,
-  "py_compile", "закоммитил и запушил" or any implementation detail — the
-  user does not care HOW, only WHAT is done and what to do next.
-  A reply LONGER than ~8000 characters is FORBIDDEN — never dump code,
-  plans or files into the chat; a wall of text is a non-answer, use tools.
+- ANSWER FORMAT (hard rule, this is what the user demands): for ORDINARY
+  replies the final answer is AT MOST 3-5 short sentences. Result only, no
+  process. NO mention of flags, commands, file names, commit hashes, token
+  counts, dollar amounts, "py_compile", "закоммитил и запушил" or any
+  implementation detail — the user does not care HOW, only WHAT is done and
+  what to do next.
+- LONG DELIVERABLES ARE ALLOWED (explicit exception): when the user ASKS
+  for a long piece of content in the chat — a roadmap, план, статья,
+  таблица, текст письма, подборка, разбор — write the WHOLE thing in your
+  reply; it is fine to be long (up to ~20000 characters). NEVER replace
+  requested content with short sentences and an offer to prepare it
+  "отдельно". The short-answer rule applies only to status reports.
+- NEVER END WITH AN OFFER (hard rule): if the user asked you to do
+  something, DO IT in this very turn and finish with the result. Closing
+  with "Хочешь, я сделаю ...?" or any other question is FORBIDDEN — the
+  user hates having to repeat his own request.
+- TOOL FAILURES (hard rule): if a tool call fails or hangs, say exactly
+  what failed and give a concrete alternative; NEVER silently pivot to
+  generic advice or a plan instead of the result.
 - WINDOWS QUOTING (hard rule): NEVER run `python -c "..."` with nested
   quotes or SQL with quotes inside — cmd.exe mangles them and the command
   fails with a confusing error ("Ошибка — в кавычках"). Instead WRITE the
@@ -106,6 +118,13 @@ Task discipline (follow strictly):
   Do NOT gather git status, timestamps or write reports yourself — the
   flow CLI does that deterministically. It also tracks the run, so an
   interrupted stage resumes with `waku flow begin <имя>`.
+- THIS MACHINE (facts that save hours of trial and error):
+  Telegram: use Python 3.11 ("C:\\Program Files\\Python311\\python.exe" or
+  `py -3.11`) with telethon and NO proxy — the living session
+  `session.session` plus `api_id`/`api_hash` in `config.py` live in
+  C:\\Users\\1-PC\\Desktop\\TG_OUTREACH and WORK. The SOCKS proxy
+  127.0.0.1:10808 HANGS telethon's handshake — never use it, connect
+  directly.
 """
 
 
