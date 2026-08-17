@@ -140,8 +140,9 @@ Task discipline (follow strictly):
   flow CLI does that deterministically. It also tracks the run, so an
   interrupted stage resumes with `waku flow begin <имя>`.
 - THIS MACHINE (facts that save hours of trial and error):
-  Telegram: use Python 3.11 ("C:\\Program Files\\Python311\\python.exe" or
-  `py -3.11`) with telethon and NO proxy — the living session
+  Telegram: use Python 3.11 ("C:\\Program Files\\Python311\\python.exe" —
+  the `py -3.11` launcher is BROKEN on this PC, use the full path) with
+  telethon and NO proxy — the living session
   `session.session` plus `api_id`/`api_hash` in `config.py` live in
   C:\\Users\\1-PC\\Desktop\\TG_OUTREACH and WORK. The SOCKS proxy
   127.0.0.1:10808 HANGS telethon's handshake — never use it, connect
