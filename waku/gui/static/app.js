@@ -626,37 +626,10 @@ function renderSessions() {
     e.textContent = q ? "ничего не найдено" : "чатов ещё нет";
     list.appendChild(e);
   }
-  renderHomeSessions();
 }
 
 if ($("#session-filter")) {
   $("#session-filter").addEventListener("input", debounce(renderSessions, 150));
-}
-
-function renderHomeSessions() {
-  const box = $("#home-session-list");
-  box.innerHTML = "";
-  const sess = (state.sessions || []).slice(0, 8);
-  const cnt = $("#home-sess-count");
-  if (cnt) cnt.textContent = sess.length ? `всего: ${state.sessions.length}` : "чатов ещё нет";
-  if (!sess.length) {
-    const e = document.createElement("div");
-    e.className = "empty-hint";
-    e.textContent = "Начни разговор — и он появится здесь";
-    box.appendChild(e);
-    return;
-  }
-  sess.forEach((s) => {
-    const b = document.createElement("button");
-    b.className = "home-session";
-    b.innerHTML = `<span class="h-name">${esc(s.title)}</span>` +
-      `<span class="h-time">${esc(s.when)} · ${s.count} сообщ.</span>`;
-    b.addEventListener("click", () => {
-      openSession(s.id);
-      $("html").scrollTo(0, 0);
-    });
-    box.appendChild(b);
-  });
 }
 
 async function openSession(sid) {

@@ -46,3 +46,68 @@ def test_default_window_is_generous_but_finite(tmp_path, monkeypatch):
     monkeypatch.delenv("WAKU_HISTORY_TURNS", raising=False)
     app = make_waku(tmp_path / "home", client=ScriptedClient([]))
     assert app.settings.history_turns == 12
+
+
+class _RecordingMemory:
+    """Stub memory that tracks what session_history was asked for — so we
+    can prove session.switch() loads only the bounded tail, not the full
+    conversation."""
+
+    def __init__(self, exchanges: list[tuple[str, str]]):
+        self._exchanges = list(exchanges)
+        self.asked_limit = None
+
+    def session_history(self, session_id, limit=200):
+        self.asked_limit = limit
+        return list(self._exchanges[-limit:])
+
+    def gated_retrieve(self, *a, **kw):
+        return ""
+
+    def matching_skills(self, *a, **kw):
+        return ""
+
+    def log_chat(self, *a, **kw):
+        pass
+
+    def maybe_consolidate(self, *a, **kw):
+        pass
+
+    def export_markdown(self, *a, **kw):
+        pass
+
+    def first_user_message(self, *a, **kw):
+        return ""
+
+
+def test_switch_loads_only_window_tail(tmp_path, monkeypatch):
+    """session.switch() must load only history_turns+1 exchanges from a past
+    session — not the full thread. Older conversations would bloat the prompt
+    and defeat the window."""
+    monkeypatch.setenv("WAKU_HISTORY_TURNS", "3")
+    from waku.runtime.session import Session
+    from waku.config import Settings
+
+    # 10 exchanges in the old session
+    exchanges = [(f"old msg {i}", f"reply {i}") for i in range(10)]
+    mem = _RecordingMemory(exchanges)
+
+    settings = Settings(home=tmp_path / "home", apple_calendar=False,
+                        google_calendar=False)
+    session = Session(settings, memory=mem)
+    session.switch("past-session")
+
+    # asked for history_turns + 1 = 4 exchanges, then kept only 3
+    assert mem.asked_limit is not None, "session_history не вызывалась"
+    assert mem.asked_limit == 4, (
+        f"запрошено {mem.asked_limit} обменов, ожидалось 4 "
+        "(history_turns+1) — switch грузит хвост, а не весь диалог"
+    )
+    assert len(session.history) == 6, (
+        f"в истории {len(session.history)} строк, ожидалось 6 "
+        "(3 обмена × 2 строки) — switch загрузил лишнее"
+    )
+    # the newest exchange is present, the oldest is not
+    contents = [m["content"] for m in session.history if m["role"] == "user"]
+    assert "old msg 9" in contents
+    assert "old msg 0" not in contents

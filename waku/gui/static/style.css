@@ -518,66 +518,6 @@ body {
 
 .home-tip button:hover { background: rgba(250, 178, 131, 0.12); }
 
-#home-sessions { width: min(560px, 90%); margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-
-.home-sec-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text);
-  letter-spacing: 0.02em;
-  padding: 0 4px;
-}
-
-.home-sec-head::before {
-  content: "";
-  flex: 1;
-  align-self: center;
-  height: 1px;
-  background: var(--border);
-  margin-right: 12px;
-}
-
-.home-sec-count {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-#home-session-list { display: flex; flex-direction: column; gap: 2px; }
-
-.home-session {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-  color: var(--text);
-  width: 100%;
-  transition: background 0.1s, border-color 0.1s;
-}
-
-.home-session:hover { background: var(--element); border-color: var(--border); }
-
-.home-session .h-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.home-session .h-time { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-
 /* focuses the chat-home layout without breaking the pane stack */
 #pane-chat { position: relative; }
 
