@@ -100,6 +100,7 @@ def test_iteration_guardrail_stops_runaway_loop(tmp_path):
 # ---------- live tier: the actual model eval over the dataset
 
 
+@pytest.mark.live
 @pytest.mark.skipif(not HAS_KEY, reason="live eval needs the active provider's API key")
 @pytest.mark.parametrize("case", DATASET, ids=[c["id"] for c in DATASET])
 def test_dataset_case(case, tmp_path):

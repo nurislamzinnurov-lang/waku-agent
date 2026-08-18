@@ -24,3 +24,12 @@ def test_speakable_strips_emoji_and_markdown(raw, expected):
 def test_speakable_handles_empty():
     assert _speakable("") == ""
     assert _speakable("💥✨🔥") == ""   # all-emoji → nothing to say
+
+
+def test_speakable_collapses_whitespace_left_by_removed_glyphs():
+    """Removing emoji clusters leaves big gaps; the regex collapses them so
+    TTS doesn't read 'double-space' or insert long pauses."""
+    raw = "hello 🎉🎉🎉 world"
+    out = _speakable(raw)
+    assert "  " not in out
+    assert out == "hello world"

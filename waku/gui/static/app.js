@@ -636,7 +636,17 @@ if ($("#session-filter")) {
 function renderHomeSessions() {
   const box = $("#home-session-list");
   box.innerHTML = "";
-  (state.sessions || []).slice(0, 8).forEach((s) => {
+  const sess = (state.sessions || []).slice(0, 8);
+  const cnt = $("#home-sess-count");
+  if (cnt) cnt.textContent = sess.length ? `всего: ${state.sessions.length}` : "чатов ещё нет";
+  if (!sess.length) {
+    const e = document.createElement("div");
+    e.className = "empty-hint";
+    e.textContent = "Начни разговор — и он появится здесь";
+    box.appendChild(e);
+    return;
+  }
+  sess.forEach((s) => {
     const b = document.createElement("button");
     b.className = "home-session";
     b.innerHTML = `<span class="h-name">${esc(s.title)}</span>` +
@@ -1390,6 +1400,7 @@ function handle(ev) {
       streamDone(sid);
       if (isActive(sid)) finishBubble();
       loadUsage();
+      checkAsk();
       break;
     case "stopped":
       closeShell(sid);
@@ -1399,6 +1410,7 @@ function handle(ev) {
         finishBubble();
         addEvent("— остановлено · черновик сохранён, скажи «продолжай»");
       }
+      checkAsk();
       break;
     case "error":
       flushStreamRender();
@@ -1455,6 +1467,58 @@ function handle(ev) {
       break;
   }
 }
+
+/* ----------------------------------------------- ask_user (модалка) */
+
+let _askId = null;
+
+function checkAsk() {
+  fetch("/api/ask")
+    .then((r) => r.json())
+    .then((a) => {
+      if (a && a.status === "pending") showAsk(a);
+    })
+    .catch(() => {});
+}
+
+function showAsk(a) {
+  _askId = a.id;
+  const ov = document.getElementById("ask-overlay");
+  document.getElementById("ask-text").textContent = a.question || "";
+  const opts = document.getElementById("ask-options");
+  opts.innerHTML = "";
+  (a.options || []).forEach((o) => {
+    const b = document.createElement("button");
+    b.className = "btn ask-opt";
+    b.textContent = o;
+    b.onclick = () => submitAsk(o);
+    opts.appendChild(b);
+  });
+  document.getElementById("ask-input").value = "";
+  ov.classList.remove("hidden");
+}
+
+function submitAsk(answer) {
+  const text = (answer || document.getElementById("ask-input").value || "").trim();
+  if (!_askId) return;
+  const id = _askId;
+  _askId = null;
+  document.getElementById("ask-overlay").classList.add("hidden");
+  if (!text) return;
+  post("/api/ask", { id, answer: text }).catch(() => {});
+}
+
+document.getElementById("ask-send").onclick = () => submitAsk("");
+document.getElementById("ask-cancel").onclick = () => {
+  _askId = null;
+  document.getElementById("ask-overlay").classList.add("hidden");
+};
+document.getElementById("ask-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    submitAsk("");
+  }
+});
 
 /* ------------------------------------------------------------ boot */
 

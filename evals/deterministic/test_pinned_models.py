@@ -22,7 +22,7 @@ from waku.ops import settings_api as d
 PROVIDER_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY",
                  "MINIMAX_API_KEY", "MOONSHOT_API_KEY", "ZHIPU_API_KEY", "OPENROUTER_API_KEY",
                  "XAI_API_KEY", "OPENCODE_ZEN_API_KEY", "OPENCODE_GO_API_KEY",
-                 "DASHSCOPE_API_KEY", "DASHSCOPE_API_KEYS")
+                 "DASHSCOPE_API_KEY", "DASHSCOPE_API_KEYS", "GROQ_API_KEY")
 
 
 @pytest.fixture

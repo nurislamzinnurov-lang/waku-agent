@@ -7,7 +7,7 @@ from __future__ import annotations
 import sqlite3
 
 from waku.config import Settings
-from waku.tools import calendar, memory_admin, messages, notes, search, tasks
+from waku.tools import ask, calendar, memory_admin, messages, notes, search, tasks
 from waku.tools.registry import ToolRegistry
 
 
@@ -36,6 +36,10 @@ def build_registry(conn: sqlite3.Connection, settings: Settings, memory=None) ->
     # giant answer, then marks steps off as it goes.
     for t in tasks.make_tools(settings.home):
         registry.register(t)
+
+    # ask_user — the model asks instead of guessing (opencode's question tool).
+    # Always on: it is part of plain conversation, not a gated capability.
+    registry.register(ask.make_tool(settings.home))
 
     # Memory self-management — the agent can correct/forget memory, learn rules,
     # and author its own skills (feels like a personal agent, not a black box).

@@ -112,3 +112,4 @@ packages = ["waku"]
 
 [tool.ruff]
 line-length = 100
+

@@ -102,6 +102,41 @@ def _loop(messages, client, **kw):
         tools=ToolRegistry(), observer=kw.pop("observer", None), **kw)
 
 
+def test_truncated_empty_reply_continues_not_dies(tmp_path):
+    """Live bug 2026-08-18: glm-5.2 hit the token cap mid-answer; the SDK
+    returned content with no readable text and no tool call, and the loop
+    FINISHED the turn with an empty reply (the "не дописывает ответы"
+    failure). A truncated or empty answer must never end the turn: the loop
+    nudges the model once and continues."""
+    events = []
+
+    def obs(kind, data):
+        events.append(kind)
+
+    client = _FickleClient([
+        response([], stop_reason="end_turn"),     # cut off: usage == cap
+        response([text_block("готово")]),          # finishes after the nudge
+    ])
+    out = _loop([{"role": "user", "content": "сделай"}], client,
+                max_tokens=4096, observer=obs)
+    assert out.reply == "готово"
+    assert out.iterations == 2
+    assert "loop_guard" in events
+
+    # per the helper above: the truncated reply must carry usage.out == max_tokens
+    def truncated(block):
+        block.usage.output_tokens = 4096
+        return block
+
+    client2 = _FickleClient([
+        truncated(response([text_block("начало ответа..."), ], stop_reason="end_turn")),
+        response([text_block("конец")]),
+    ])
+    out2 = _loop([{"role": "user", "content": "дальше"}], client2,
+                 max_tokens=4096, observer=obs)
+    assert out2.reply == "конец"
+
+
 def test_stream_hiccup_falls_back_to_plain_call(tmp_path):
     client = _FickleClient([response([text_block("обычный ответ")])])
     out = _loop([{"role": "user", "content": "привет"}], client, stream=True)
@@ -129,10 +164,11 @@ def test_midloop_failure_retries_once(tmp_path):
     assert out.tool_calls and out.tool_calls[0]["tool"] == "save_note"
 
 
-def test_same_tool_twice_in_a_row_stops_turn(tmp_path):
+def test_same_tool_three_times_in_a_row_stops_turn(tmp_path):
     """Anti-spin guard: a repeated identical tool call is a circle, not
     progress — the turn ends with a readable message instead of burning the
-    whole iteration budget."""
+    whole iteration budget. ONE repeat is legitimate work (re-reading a file
+    after an edit); only a repeat OF A REPEAT stops the turn."""
 
     class _SpinClient:
         def __init__(self):
@@ -146,7 +182,33 @@ def test_same_tool_twice_in_a_row_stops_turn(tmp_path):
 
     out = _loop([{"role": "user", "content": "ищи"}], _SpinClient())
     assert "зациклился" in out.reply
-    assert out.iterations == 2
+    assert out.iterations == 3
+
+
+def test_one_repeat_is_allowed_and_continues(tmp_path):
+    """One identical call in a row (two calls total) must NOT stop the turn:
+    re-reading a file after an edit is normal work, and killing it there was
+    the "я зациклился" bug on ordinary tasks."""
+
+    class _RepeatOnceClient:
+        def __init__(self):
+            self._n = 0
+            self.messages = SimpleNamespace(stream=self._stream, create=self._create)
+
+        def _stream(self, **kwargs):
+            return _BrokenStream(RuntimeError("never"))
+
+        def _create(self, **kwargs):
+            self._n += 1
+            if self._n == 1:
+                return response([tool_block("search", {"q": "одно и то же"})])
+            if self._n == 2:
+                return response([tool_block("search", {"q": "одно и то же"})])
+            return response([text_block("итог")])
+
+    out = _loop([{"role": "user", "content": "ищи"}], _RepeatOnceClient())
+    assert out.reply == "итог"
+    assert out.iterations == 3
 
 
 def test_long_tool_emits_heartbeats_keeping_the_turn_alive(tmp_path, monkeypatch):
@@ -308,6 +370,8 @@ def test_transient_error_is_retried_with_backoff(tmp_path, monkeypatch):
         real_wait(0.001, stop_event)  # don't actually sleep the test
 
     monkeypatch.setattr(agent_mod, "_wait", fake_wait)
+    monkeypatch.setenv("WAKU_LLM_RETRIES", "2")  # pin regardless of .env
+    monkeypatch.setenv("WAKU_LLM_BACKOFF", "1.0")
 
     client = _FlakyClient(RuntimeError("429 Too Many Requests: rate limit"),
                           fails=2, script=[response([text_block("ответ после ретраев")])])
@@ -415,12 +479,15 @@ def test_compact_distills_old_turns_when_context_overflow(tmp_path, monkeypatch)
 
     kinds = [k for k, _ in events]
     assert "compact" in kinds, f"компакция не сработала: {kinds}"
-    # старый ход свёрнут — в рабочей памяти осталась сводка, а не простыня
     joined = str(history)
-    assert joined.count(big) == 0
+    # ЦЕЛЬ (первое user-сообщение) переживает компакцию — это контракт сессии;
+    # свёрнут только старый ход после неё.
+    assert history[0]["content"] == big, "цель сессии не должна складываться в сводку"
+    assert history[1]["content"].startswith("[сжатое содержание")
+    # старый ход ушёл в сводку вместо второго вхождения big
+    assert joined.count(big) == 1
     # текущий ход (user + tool_result) цел: компакция не тронула границу
-    assert history[0]["content"].startswith("[сжатое содержание")
-    assert history[-1]["role"] in ("user", "assistant")
+    assert history[0]["role"] in ("user", "assistant")
 
 
 def test_compact_uses_cheap_model_not_flagship(tmp_path, monkeypatch):

@@ -346,3 +346,36 @@ def test_sessions_payload_carries_last_at(monkeypatch):
     assert out[1]["last_at"] == "2026-08-12 08:30:00"
     assert out[0]["current"] is True
     assert out[1]["current"] is False
+
+
+# --------------------------------------------------------- ask_user routes
+
+def test_ask_route_lives_in_get_and_post():
+    """The window polls GET /api/ask after every done/stopped and POSTs the
+    answer; both routes must survive refactors (same net as dashboard_routes)."""
+    import inspect
+    src = inspect.getsource(server)
+    assert 'path == "/api/ask"' in src
+    assert 'ask_store.answer(_settings.home' in src
+
+
+def test_ask_payload_round_trip(tmp_path, monkeypatch):
+    """GET returns what the modal reads; POST consumes it once."""
+    from waku.ops import ask as ask_store
+    home = tmp_path / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    ask_store.save(home, "какой стек?", ["Python", "Go"])
+
+    monkeypatch.setattr(server, "_settings", type("S", (), {"home": home})())
+    from waku.ops import ask as again
+    data = again.load(home)
+    assert data["status"] == "pending"
+    assert data["id"]
+    assert data["question"] == "какой стек?"
+    assert data["options"] == ["Python", "Go"]
+
+    ok = again.answer(home, data["id"], "Python")
+    assert ok is True
+    assert again.load(home)["status"] == "answered"
+    assert "Python" in again.prompt_block(home)
+    assert again.prompt_block(home) == ""  # injected exactly once

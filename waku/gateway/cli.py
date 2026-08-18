@@ -93,6 +93,20 @@ def main() -> None:
             console.print("[dim]тулза checkpoint доступна агенту в долгих задачах; "
                           "состояние: .waku/longrun.json[/dim]")
             continue
+        # ask_user: if the model left a pending question, answer it FIRST so
+        # the next turn continues from the user's words (see waku/ops/ask.py).
+        from waku.ops import ask as ask_store
+        pending = ask_store.load(waku.settings.home)
+        if pending and pending.get("status") == "pending":
+            console.print(f"[bold yellow]GORD спрашивает ›[/bold yellow] "
+                          f"{pending.get('question', '')}")
+            for i, opt in enumerate(pending.get("options") or [], 1):
+                console.print(f"  [dim]{i}.[/dim] {opt}")
+            try:
+                answer = console.input("[bold yellow]твой ответ ›[/bold yellow] ").strip()
+            except (EOFError, KeyboardInterrupt):
+                break
+            ask_store.answer(waku.settings.home, pending["id"], answer)
         result = waku.respond(user_message, observer=_observer, source="cli")
         console.print(f"[bold green]waku ›[/bold green] {result.reply}\n")
     console.print("[dim]bye — your memory stays in state.db[/dim]")

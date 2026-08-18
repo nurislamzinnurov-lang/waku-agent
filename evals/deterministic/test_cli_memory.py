@@ -50,3 +50,21 @@ def test_memory_snapshot_handles_empty_home(tmp_path):
     assert "Semantic facts (0)\n- none yet" in snapshot
     assert "Recent episodes (0)\n- none yet" in snapshot
     assert "Unconsolidated chat messages: 0" in snapshot
+
+
+def test_memory_snapshot_caps_facts_at_eight(tmp_path):
+    """The snapshot is bounded — even if the DB has 50 facts, the CLI shows at
+    most 8 (the LIMIT in the query). Prevents terminal spam on a mature home."""
+    conn = connect(tmp_path)
+    for i in range(50):
+        conn.execute(
+            "INSERT INTO facts (subject, content, source) VALUES (?, ?, ?)",
+            ("test", f"fact number {i}", "user"),
+        )
+    conn.commit()
+
+    snapshot = _memory_snapshot(conn)
+    assert "Semantic facts (50)" in snapshot  # count is real
+    # only 8 lines of facts appear in the body
+    fact_lines = [ln for ln in snapshot.splitlines() if ln.startswith("- [test]")]
+    assert len(fact_lines) == 8

@@ -126,6 +126,18 @@ class Memory:
                 pending = None
         return pairs
 
+    def first_user_message(self, session_id: str) -> str:
+        """The very first user message of a conversation — the session goal.
+        Read from chat_log (the durable record), not from working memory,
+        whose window may have rolled past it long ago."""
+        try:
+            row = self.conn.execute(
+                "SELECT content FROM chat_log WHERE session_id = ? AND role = 'user' "
+                "ORDER BY id LIMIT 1", (session_id,)).fetchone()
+        except sqlite3.Error:  # BLE001-like: DB hiccup must not kill the turn
+            return ""
+        return row["content"] if row else ""
+
     def list_sessions(self) -> list[dict]:
         """One row per conversation: id, first user message (the title), message
         count, and when it started — newest first. A single query: the title is

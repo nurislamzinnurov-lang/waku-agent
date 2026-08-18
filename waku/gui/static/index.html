@@ -74,7 +74,10 @@
           <button id="btn-home-continue" class="btn">Продолжить последнюю</button>
         </div>
         <div id="home-sessions">
-          <div class="pane-sub">Последние сессии — клик, чтобы открыть</div>
+          <div class="home-sec-head">
+            <span>Последние сессии</span>
+            <span id="home-sess-count" class="home-sec-count">0</span>
+          </div>
           <div id="home-session-list"></div>
         </div>
       </div>
@@ -276,6 +279,18 @@
 
 </div>
 <div id="toasts"></div>
+<div id="ask-overlay" class="hidden">
+  <div class="ask-box">
+    <div class="ask-title">Вопрос GORD</div>
+    <div id="ask-text" class="ask-text"></div>
+    <div id="ask-options" class="ask-options"></div>
+    <textarea id="ask-input" rows="2" placeholder="Свой ответ…"></textarea>
+    <div class="ask-actions">
+      <button id="ask-cancel" class="btn">Пропустить</button>
+      <button id="ask-send" class="btn btn-accent">Ответить</button>
+    </div>
+  </div>
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

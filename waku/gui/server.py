@@ -1266,6 +1266,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(_usage_payload())
         elif path == "/api/tasks":
             self._json(_tasks_payload())
+        elif path == "/api/ask":
+            from waku.ops import ask as ask_store
+            self._json(ask_store.load(_settings.home) or {"status": "none"})
         elif path == "/api/agents":
             global _agents_data, _agents_probing
             _agents_data = _load_agents()
@@ -1372,6 +1375,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/tasks":
             text = _tasks_action(body)
             self._json({"ok": True, "text": text, **_tasks_payload()})
+        elif path == "/api/ask":
+            from waku.ops import ask as ask_store
+            ok = ask_store.answer(_settings.home, body.get("id", ""),
+                                  body.get("answer", ""))
+            self._json({"ok": ok})
+            if ok:
+                push("ask_answered", sid=_waku.session.session_id)
         elif path == "/api/term":
             self._json({"ok": True})
             _run_term(body.get("cmd", ""))

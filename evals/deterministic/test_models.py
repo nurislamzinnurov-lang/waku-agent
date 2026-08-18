@@ -94,6 +94,7 @@ def test_minimax_provider_uses_expected_key_endpoint_and_models(monkeypatch, tmp
             self.messages = None
 
     monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
+    monkeypatch.setenv("WAKU_LLM_TIMEOUT", "120")  # pin regardless of .env
     monkeypatch.setitem(
         __import__("sys").modules,
         "anthropic",

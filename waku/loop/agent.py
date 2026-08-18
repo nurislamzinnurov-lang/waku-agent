@@ -117,6 +117,8 @@ def run_loop(
     can_stream = stream and hasattr(client.messages, "stream")
     ctx_limit = int(os.getenv("WAKU_LOOP_CTX_LIMIT", "90000"))
     last_seen: dict[str, Any] | None = None
+    repeat_count = 0  # consecutive identical tool calls; fires at >= 2
+    _cont_used = 0  # truncation continuations per turn (bounded below)
     _compacted = False  # LLM-compaction of old turns runs AT MOST once per turn
     # The tool schema list is identical on every iteration — build it once
     # instead of re-serializing the whole registry per LLM call.
@@ -178,8 +180,17 @@ def run_loop(
                 break
         if boundary is None or boundary < 3:
             return  # nothing old enough to fold
+        # THE GOAL SURVIVES COMPACTION: the FIRST user message is the session's
+        # contract ("сделай мне курс из всего собранного"). It must never be
+        # folded into a summary — folding it was the root cause of GORD
+        # answering "роадмап" when the user asked for a "курс": the original
+        # request was distilled into a vague paraphrase and the model lost it.
+        keep = 0
+        if messages[0].get("role") == "user" and isinstance(messages[0].get("content"), str) \
+                and len(messages[0]["content"]) < 2000:
+            keep = 1  # the goal is short — pin it, fold everything after it
         text_parts = []
-        for m in messages[:boundary]:
+        for m in messages[keep:boundary]:
             content = m.get("content")
             if isinstance(content, str):
                 text_parts.append(f"{m['role']}: {content}")
@@ -204,13 +215,14 @@ def run_loop(
         if not summary:
             return
         _compacted = True
-        removed = sum(len(str(m)) for m in messages[:boundary])
-        messages[:boundary] = [{"role": "user",
-                                "content": f"[сжатое содержание более ранних сообщений]\n{summary}"}]
-        total_chars = total_chars - removed + len(str(messages[0]))
+        removed = sum(len(str(m)) for m in messages[keep:boundary])
+        messages[keep:boundary] = [{"role": "user",
+                                    "content": f"[сжатое содержание более ранних сообщений]\n{summary}"}]
+        total_chars = total_chars - removed + len(str(messages[keep]))
         notify("compact", {"kept": len(messages), "summary": summary[:200]})
 
     def _call() -> Any:
+        nonlocal can_stream  # a retry after a stream death goes plain-create
         with _PARALLEL:
             _stopped()  # a Stop that arrived while the model was thinking
             # one observer ping before the network call: a Stop pressed while
@@ -225,6 +237,12 @@ def run_loop(
             # burning the iteration budget on doomed calls.
             max_retries = int(os.getenv("WAKU_LLM_RETRIES", "2"))
             backoff = float(os.getenv("WAKU_LLM_BACKOFF", "1.0"))
+
+            def _create() -> Any:
+                return client.messages.create(
+                    model=model, system=system, messages=messages,
+                    tools=tool_schemas, max_tokens=max_tokens,
+                )
 
             def _attempt() -> Any:
                 if can_stream:
@@ -242,14 +260,8 @@ def run_loop(
                         # back to one plain (non-streaming) call instead of dying
                         # or silently repeating the broken path
                         notify("stream_fallback", {"iteration": iteration, "error": str(exc)[:200]})
-                        return client.messages.create(
-                            model=model, system=system, messages=messages,
-                            tools=tool_schemas, max_tokens=max_tokens,
-                        )
-                return client.messages.create(
-                    model=model, system=system, messages=messages,
-                    tools=tool_schemas, max_tokens=max_tokens,
-                )
+                        return _create()
+                return _create()
 
             attempt = 0
             while True:
@@ -261,9 +273,15 @@ def run_loop(
                         raise
                     attempt += 1
                     delay = backoff * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
-                    notify("llm_retry", {"attempt": attempt, "of": max_retries,
-                                         "error": str(exc)[:200], "backoff": round(delay, 2)})
+                    notify("llm_retry", {"iteration": iteration, "attempt": attempt,
+                                         "of": max_retries, "error": str(exc)[:200],
+                                         "backoff": round(delay, 2)})
                     _wait(delay, stop_event)
+                    # A retry of a stream that just died usually dies the same
+                    # way — and every stream attempt costs a full timeout of
+                    # silence. On retries go straight to the plain call: the
+                    # stream got its chance (and its fallback) already.
+                    can_stream = False
 
     for iteration in range(1, max_iterations + 1):
         _stopped()  # Stop sets the flag → abort instantly at every boundary
@@ -297,6 +315,13 @@ def run_loop(
         notify("llm", {"iteration": iteration, "stop_reason": response.stop_reason,
                        "usage": {"in": response.usage.input_tokens, "out": response.usage.output_tokens}})
 
+        # A response that hit max_tokens was CUT mid-generation. Acting on it
+        # is dangerous (a truncated tool_use JSON is garbage; a cut essay ends
+        # mid-sentence with no text the user can read — the live "не дописывает
+        # ответы" failure). Never finish the turn on a truncated response:
+        # nudge the model to wrap up briefly and continue (bounded: 3 nudges).
+        truncated = bool(response.usage and response.usage.output_tokens >= max_tokens)
+
         # the assistant's turn (text and/or tool requests) joins working memory
         messages.append({"role": "assistant", "content": response.content})
         total_chars += len(str(messages[-1]))
@@ -308,7 +333,38 @@ def run_loop(
         if not tool_uses:
             _stopped()
             result.reply = "".join(b.text for b in response.content if b.type == "text")
+            if (truncated or not result.reply) and _cont_used < 3:
+                # cut essay or empty finish: ask the model to close it briefly.
+                # An empty reply must NEVER end the turn — that's the live
+                # "не дописывает ответы" failure mode.
+                _cont_used += 1
+                notify("loop_guard", {"why": "truncated or empty reply, continuing",
+                                      "blocks": [b.type for b in response.content],
+                                      "out_tokens": (response.usage.output_tokens
+                                                     if response.usage else None)})
+                messages.append({"role": "user",
+                                 "content": "[твой ответ оборвался или вышел пустым. "
+                                            "Закончи мысль КРАТКО (2-3 предложения) и сразу "
+                                            "переходи к делу]"})
+                total_chars += len(str(messages[-1]))
+                continue
+            if not result.reply:
+                result.reply = ("[ответ оборвался на лимите токенов — скажи «продолжай», "
+                                "и я завершу]")
             return result
+        if truncated and _cont_used < 3:
+            # tool calls from a cut response are suspect: ignore them, let the
+            # model finish its message first
+            _cont_used += 1
+            notify("loop_guard", {"why": "truncated with tool calls, continuing",
+                                  "blocks": [b.type for b in response.content],
+                                  "out_tokens": response.usage.output_tokens})
+            messages.append({"role": "user",
+                             "content": "[твой ответ оборвался на лимите, вызовы инструментов "
+                                        "обрезаны. Продолжай с того места: либо закончи вызовы "
+                                        "коротко, либо сразу делай следующий шаг]"})
+            total_chars += len(str(messages[-1]))
+            continue
 
         # ---- act: execute each requested tool; observe: feed results back
         tool_results = []
@@ -352,18 +408,25 @@ def run_loop(
         messages.append({"role": "user", "content": tool_results})
         total_chars += len(str(messages[-1]))
 
-        # ---- anti-spin: the same call twice in a row means the model is
-        # going in circles (a tool that silently returns nothing); stop the
-        # turn instead of burning the whole iteration budget on it
+        # ---- anti-spin: the same call THREE times in a row means the model is
+        # going in circles (a tool that silently returns nothing). ONE repeat
+        # is NOT a circle — re-reading a file after an edit or listing a
+        # directory again after a change is legitimate work, and killing the
+        # turn on the first repeat was the #1 cause of "я зациклился" on
+        # normal tasks. Only a repeat of a repeat stops the turn.
         def _sig(c: Any) -> str:
             return json.dumps({"t": c.name, "a": c.input}, ensure_ascii=False, sort_keys=True)
         sigs = [_sig(c) for c in tool_uses]
         if last_seen is not None and sigs and sigs == [_sig(x) for x in last_seen]:
+            repeat_count += 1
+        else:
+            repeat_count = 0
+        last_seen = tool_uses
+        if repeat_count >= 2:
             result.reply = ("Я зациклился на одном и том же действии и остановился. "
                             "Скажи «продолжай» — я перепроверю и пойду дальше.")
             notify("loop_guard", {"why": "repeat tool call", "sig": sigs[0][:120]})
             return result
-        last_seen = tool_uses
 
         # keep the context window from growing forever on a long tool chain:
         # first squeeze (cheap, drops tool bodies), then compact (one LLM call

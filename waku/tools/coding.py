@@ -108,6 +108,22 @@ def _grep_search(pattern: str, path: str = ".", include: str = "") -> str:
     return "\n".join(hits) if hits else f"no matches for {pattern} under {path}"
 
 
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """Kill the WHOLE process tree. proc.kill() alone kills only the cmd.exe
+    wrapper (shell=True); the real child (python, npm, pytest...) survives as
+    an orphan, and its inherited stdout/stderr pipes keep the tool (and the
+    turn) hanging forever — seen live: a full-gate pytest ran 30+ min after
+    the command had already "timed out"."""
+    try:
+        subprocess.run(["taskkill", "/pid", str(proc.pid), "/t", "/f"],
+                       capture_output=True, timeout=10)
+    except Exception:  # noqa: BLE001
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
 def _run_command(command: str, workdir: str = "", timeout: int = 120,
                  _cancel=None) -> str:
     """Run a command, watching `_cancel` (a threading.Event set by Stop):
@@ -125,13 +141,17 @@ def _run_command(command: str, workdir: str = "", timeout: int = 120,
     t0 = time.monotonic()
     while proc.poll() is None:
         if _cancel is not None and _cancel.is_set():
-            proc.kill()
+            _kill_tree(proc)
             return "Error: команда остановлена (нажата кнопка Стоп)"
         if timeout and time.monotonic() - t0 > timeout:
-            proc.kill()
+            _kill_tree(proc)
             return f"Error: command timed out after {timeout}s"
         time.sleep(0.2)
-    out, err = proc.communicate(timeout=15)
+    try:
+        out, err = proc.communicate(timeout=15)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        out, err = proc.communicate()
     status = f"exit code: {proc.returncode}"
     if out and err:
         return _clip(f"{status}\n--- stdout ---\n{out}\n--- stderr ---\n{err}")

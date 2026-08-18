@@ -14,6 +14,7 @@ from waku.config import Settings, load_settings
 from waku.db import connect
 from waku.loop.agent import LoopResult, Observer, run_loop
 from waku.loop.models import get_client
+from waku.ops.journal import append as journal_append
 from waku.ops.tracing import Tracer, compose, current_session
 from waku.runtime.session import Session
 from waku.tools import build_registry
@@ -83,6 +84,15 @@ class Waku:
                                              "reason": ev.get("reason")})
             elif kind == "text":
                 draft_parts.append(ev.get("delta", ""))
+            elif kind == "tool":
+                # Every executed tool lands in the on-disk journal: when the
+                # loop's squeeze/compact erase tool results from working
+                # memory (or the turn dies mid-loop), the next turn still
+                # knows exactly what was done — no confabulation, and
+                # "продолжай" resumes from facts, not from a guess.
+                journal_append(self.settings.home, self.session.session_id,
+                               ev.get("tool", ""), ev.get("args", {}),
+                               ev.get("output", ""))
         notify = compose(observer, self.tracer.event, _capture)
         t0 = time.perf_counter()
 
@@ -219,6 +229,14 @@ class Waku:
                 else:
                     with db_lock:
                         _persist()
+
+                # The project chronicle (GORD_MEMORY.md) — one deterministic
+                # line per finished turn, so decisions and results survive any
+                # context surgery. Best-effort: never raises.
+                from waku.ops import persona
+                persona.log_turn(self.settings.home, self.session.session_id,
+                                 user_message, result.reply,
+                                 tools=result.tool_calls, source=source)
 
                 # Heavy memory work stays OUT of the chat-log lock: a slow
                 # consolidation must not stall a parallel chat that's just trying

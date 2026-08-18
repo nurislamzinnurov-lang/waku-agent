@@ -14,6 +14,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from waku.config import Settings
+from waku.ops import ask as ask_store
+from waku.ops import persona
+from waku.ops.journal import tail as journal_tail
 
 DEFAULT_SOUL = """\
 You are Waku, a personal assistant running locally on your user's laptop.
@@ -209,6 +212,7 @@ class Session:
         now = datetime.now().astimezone()
         parts = [load_soul(self.settings),
                  TASK_DISCIPLINE,
+                 persona.load_personality(self.settings.home),
                  f"\nRight now it is {now:%A, %Y-%m-%d %H:%M} ({now:%Z}, UTC{now:%z}).",
                  f"\n## КАРТА КОДА (читай перед поиском файлов)\n{load_code_map()}",                 # the agent should know its own brain — "what model are you?"
                  # is the first question every curious user asks
@@ -216,7 +220,43 @@ class Session:
                  f"'{self.settings.provider}' provider, inside Waku, a local-first "
                  f"open-source agent harness (github.com/ShenSeanChen/waku-agent).")]
 
+        # The opencode question tool: a pending ask ends the turn politely; an
+        # answered one arrives HERE so the resumed turn continues from the
+        # user's actual words (consumed once, so it is injected exactly once).
+        ask_block = ask_store.prompt_block(self.settings.home)
+        if ask_block:
+            parts.append(ask_block)
+
         if self.memory is not None:
+            # The session GOAL: the first user message of this conversation is
+            # its contract. It rides in the system prompt (never compacted),
+            # so a long session whose window rolled past it still knows what
+            # it was asked to do — the model that forgets the request starts
+            # answering "роадмап" when the user asked for "курс".
+            goal = getattr(self.memory, "first_user_message", lambda _sid: "")(self.session_id)
+            if goal and goal != user_message:
+                parts.append(f"\n## ЦЕЛЬ ЭТОЙ СЕССИИ (исходный запрос юзера — "
+                             f"не теряй её из виду)\n{goal[:1500]}")
+            # The tool journal: what was REALLY done in previous turns. The
+            # loop's squeeze/compact erase old tool results from working
+            # memory, and a model with no record of its actions confabulates
+            # ("я убрал прокси отовсюду") instead of reporting facts. The
+            # journal lives on disk and is re-injected every turn, so the
+            # agent answers from facts, not from a plausible-sounding story.
+            journal = journal_tail(self.settings.home, self.session_id)
+            if journal:
+                parts.append("\n## ЖУРНАЛ ТВОИХ ДЕЙСТВИЙ (что ты УЖЕ сделал "
+                             "в этой сессии — только факты, не выдумывай)\n"
+                             + journal)
+
+            # The project chronicle (GORD_MEMORY.md): what was decided and
+            # done across sessions — the memory.md discipline, ported. Facts
+            # survive compaction because the system prompt is never squeezed.
+            chronicle = persona.memory_tail(self.settings.home)
+            if chronicle:
+                parts.append("\n## ХРОНИКА ПРОЕКТА (решения и итоги ходов — "
+                             "читай, отвечай из фактов)\n" + chronicle)
+
             # Hero moment #1: a cheap judge decides IF we retrieve at all —
             # default-on retrieval is slow and biases answers (see
             # memory/retrieval_gate.py for the why).
