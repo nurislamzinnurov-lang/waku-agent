@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Просто Harness – Telegram</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta http-equiv="X-UA-Compatible"
+     content="IE=edge" />
+    <meta name="MobileOptimized" content="176" />
+    <meta name="HandheldFriendly" content="True" />
+    
+<meta property="og:title" content="Просто Harness">
+<meta property="og:image" content="https://cdn4.telesco.pe/file/vfMFNWBP1qaBeMr3RpzUov3-GC4Elu7EmujT9X81thAE35XJfVml2IDZNk6r4zMKK7bJsgv9RNF0d-o6YMo1-DexsAAnDJh-a3vj4plS7NzRE94_fPihOW3KfgX5Aw07YRIUYlQ9y74CollODlHDwqL1892EzFlUb-SDQxC_PbkRkaVUPV_a5JdZWkTTh2e8RM1FPCrv77X0JjTa1dmKkqWOnk8ay3znq-KE82Vxl5lOsmab-gT8-eCf3nAtYmD0PSgFiDSGz-YOIFDoc5B4YB-5gFy7Njcn03C6bBAFAwiM1rfAyhHjp6eMbxpg00c9qFzmzxyAqFCl2RAK64PkVg.jpg">
+<meta property="og:site_name" content="Telegram">
+<meta property="og:description" content="Канал о современных AI-технологиях, LLM, Harness.
+Инструменты, кейсы, автоматизация и практические решения для разработчиков и IT-команд.
+
+iskadev.com">
+
+<meta property="twitter:title" content="Просто Harness">
+<meta property="twitter:image" content="https://cdn4.telesco.pe/file/vfMFNWBP1qaBeMr3RpzUov3-GC4Elu7EmujT9X81thAE35XJfVml2IDZNk6r4zMKK7bJsgv9RNF0d-o6YMo1-DexsAAnDJh-a3vj4plS7NzRE94_fPihOW3KfgX5Aw07YRIUYlQ9y74CollODlHDwqL1892EzFlUb-SDQxC_PbkRkaVUPV_a5JdZWkTTh2e8RM1FPCrv77X0JjTa1dmKkqWOnk8ay3znq-KE82Vxl5lOsmab-gT8-eCf3nAtYmD0PSgFiDSGz-YOIFDoc5B4YB-5gFy7Njcn03C6bBAFAwiM1rfAyhHjp6eMbxpg00c9qFzmzxyAqFCl2RAK64PkVg.jpg">
+<meta property="twitter:site" content="@Telegram">
+
+<meta property="al:ios:app_store_id" content="686449807">
+<meta property="al:ios:app_name" content="Telegram Messenger">
+<meta property="al:ios:url" content="tg://resolve?domain=HarnessLLM">
+
+<meta property="al:android:url" content="tg://resolve?domain=HarnessLLM">
+<meta property="al:android:app_name" content="Telegram">
+<meta property="al:android:package" content="org.telegram.messenger">
+
+<meta name="twitter:card" content="summary">
+<meta name="twitter:site" content="@Telegram">
+<meta name="twitter:description" content="Канал о современных AI-технологиях, LLM, Harness.
+Инструменты, кейсы, автоматизация и практические решения для разработчиков и IT-команд.
+
+iskadev.com
+">
+
+    <link rel="prev" href="/s/HarnessLLM?before=2796">
+<link rel="next" href="/s/HarnessLLM?after=2817">
+<link rel="canonical" href="/s/HarnessLLM?before=2818">
+
+    <script>window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement&&document.documentElement.classList&&document.documentElement.classList.add('theme_dark');</script>
+    <link rel="icon" type="image/svg+xml" href="//telegram.org/img/website_icon.svg?4">
+<link rel="apple-touch-icon" sizes="180x180" href="//telegram.org/img/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="//telegram.org/img/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="//telegram.org/img/favicon-16x16.png">
+<link rel="alternate icon" href="//telegram.org/img/favicon.ico" type="image/x-icon" />
+    <link href="//telegram.org/css/font-roboto.css?1" rel="stylesheet" type="text/css">
+    <link href="//telegram.org/css/widget-frame.css?75" rel="stylesheet" media="screen">
+    <link href="//telegram.org/css/telegram-web.css?39" rel="stylesheet" media="screen">
+    <script>TBaseUrl='/';</script>
+    <style>        .user-color-12 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #3391d4 0px, #3391d4 5px, #7dd3f0 5px, #7dd3f0 10px);
+          --user-accent-color: #3391d4;
+          --user-background: #3391d41f;
+        }        .user-color-10 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #27a910 0px, #27a910 5px, #a7dc57 5px, #a7dc57 10px);
+          --user-accent-color: #27a910;
+          --user-background: #27a9101f;
+        }        .user-color-8 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #e0802b 0px, #e0802b 5px, #fac534 5px, #fac534 10px);
+          --user-accent-color: #e0802b;
+          --user-background: #e0802b1f;
+        }        .user-color-7 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #e15052 0px, #e15052 5px, #f9ae63 5px, #f9ae63 10px);
+          --user-accent-color: #e15052;
+          --user-background: #e150521f;
+        }        .user-color-9 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #a05ff3 0px, #a05ff3 5px, #f48fff 5px, #f48fff 10px);
+          --user-accent-color: #a05ff3;
+          --user-background: #a05ff31f;
+        }        .user-color-11 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #27acce 0px, #27acce 5px, #82e8d6 5px, #82e8d6 10px);
+          --user-accent-color: #27acce;
+          --user-background: #27acce1f;
+        }        .user-color-13 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #dd4371 0px, #dd4371 5px, #ffbe9f 5px, #ffbe9f 10px);
+          --user-accent-color: #dd4371;
+          --user-background: #dd43711f;
+        }        .user-color-14 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #247bed 0px, #247bed 5px, #f04856 5px, #f04856 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #247bed;
+          --user-background: #247bed1f;
+        }        .user-color-15 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #d67722 0px, #d67722 5px, #1ea011 5px, #1ea011 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #d67722;
+          --user-background: #d677221f;
+        }        .user-color-16 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #179e42 0px, #179e42 5px, #e84a3f 5px, #e84a3f 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #179e42;
+          --user-background: #179e421f;
+        }        .user-color-17 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #2894af 0px, #2894af 5px, #6fc456 5px, #6fc456 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #2894af;
+          --user-background: #2894af1f;
+        }        .user-color-18 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #0c9ab3 0px, #0c9ab3 5px, #ffad95 5px, #ffad95 10px, #ffe6b5 10px, #ffe6b5 15px);
+          --user-accent-color: #0c9ab3;
+          --user-background: #0c9ab31f;
+        }        .user-color-19 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #7757d6 0px, #7757d6 5px, #f79610 5px, #f79610 10px, #ffde8e 10px, #ffde8e 15px);
+          --user-accent-color: #7757d6;
+          --user-background: #7757d61f;
+        }        .user-color-20 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #1585cf 0px, #1585cf 5px, #f2ab1d 5px, #f2ab1d 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #1585cf;
+          --user-background: #1585cf1f;
+        }        body.dark .user-color-12, html.theme_dark .user-color-12 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #52bfff 0px, #52bfff 5px, #0b5494 5px, #0b5494 10px);
+          --user-accent-color: #52bfff;
+          --user-background: #52bfff1f;
+        }        body.dark .user-color-10, html.theme_dark .user-color-10 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #a7eb6e 0px, #a7eb6e 5px, #167e2d 5px, #167e2d 10px);
+          --user-accent-color: #a7eb6e;
+          --user-background: #a7eb6e1f;
+        }        body.dark .user-color-8, html.theme_dark .user-color-8 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ecb04e 0px, #ecb04e 5px, #c35714 5px, #c35714 10px);
+          --user-accent-color: #ecb04e;
+          --user-background: #ecb04e1f;
+        }        body.dark .user-color-7, html.theme_dark .user-color-7 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ff9380 0px, #ff9380 5px, #992f37 5px, #992f37 10px);
+          --user-accent-color: #ff9380;
+          --user-background: #ff93801f;
+        }        body.dark .user-color-9, html.theme_dark .user-color-9 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #c697ff 0px, #c697ff 5px, #5e31c8 5px, #5e31c8 10px);
+          --user-accent-color: #c697ff;
+          --user-background: #c697ff1f;
+        }        body.dark .user-color-11, html.theme_dark .user-color-11 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #40d8d0 0px, #40d8d0 5px, #045c7f 5px, #045c7f 10px);
+          --user-accent-color: #40d8d0;
+          --user-background: #40d8d01f;
+        }        body.dark .user-color-13, html.theme_dark .user-color-13 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ff86a6 0px, #ff86a6 5px, #8e366e 5px, #8e366e 10px);
+          --user-accent-color: #ff86a6;
+          --user-background: #ff86a61f;
+        }        body.dark .user-color-14, html.theme_dark .user-color-14 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #3fa2fe 0px, #3fa2fe 5px, #e5424f 5px, #e5424f 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #3fa2fe;
+          --user-background: #3fa2fe1f;
+        }        body.dark .user-color-15, html.theme_dark .user-color-15 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ff905e 0px, #ff905e 5px, #32a527 5px, #32a527 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #ff905e;
+          --user-background: #ff905e1f;
+        }        body.dark .user-color-16, html.theme_dark .user-color-16 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #66d364 0px, #66d364 5px, #d5444f 5px, #d5444f 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #66d364;
+          --user-background: #66d3641f;
+        }        body.dark .user-color-17, html.theme_dark .user-color-17 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #22bce2 0px, #22bce2 5px, #3da240 5px, #3da240 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #22bce2;
+          --user-background: #22bce21f;
+        }        body.dark .user-color-18, html.theme_dark .user-color-18 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #22bce2 0px, #22bce2 5px, #ff9778 5px, #ff9778 10px, #ffda6b 10px, #ffda6b 15px);
+          --user-accent-color: #22bce2;
+          --user-background: #22bce21f;
+        }        body.dark .user-color-19, html.theme_dark .user-color-19 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #9791ff 0px, #9791ff 5px, #f2731d 5px, #f2731d 10px, #ffdb59 10px, #ffdb59 15px);
+          --user-accent-color: #9791ff;
+          --user-background: #9791ff1f;
+        }        body.dark .user-color-20, html.theme_dark .user-color-20 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #3da6eb 0px, #3da6eb 5px, #eea51d 5px, #eea51d 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #3da6eb;
+          --user-background: #3da6eb1f;
+        }.user-color-6, .user-color-4, .user-color-2, .user-color-0, .user-color-1, .user-color-3, .user-color-5,   .user-color-default {
+    --user-accent-color: var(--accent-color);
+    --user-accent-background: var(--accent-background);
+    --user-line-gradient: linear-gradient(45deg, var(--accent-color), var(--accent-color));
+  }</style>
+  </head>
+  <body class="widget_frame_base tgme_webpreview emoji_image thin_box_shadow tme_mode no_transitions">
+    <div class="tgme_background_wrap">
+      <canvas id="tgme_background" class="tgme_background" width="50" height="50" data-colors="dbddbb,6ba587,d5d88d,88b884"></canvas>
+      <div class="tgme_background_pattern"></div>
+    </div>
+    <header class="tgme_header search_collapsed">
+  <div class="tgme_container">
+    <div class="tgme_header_search">
+      <form class="tgme_header_search_form" action="/s/HarnessLLM">
+        <svg class="tgme_header_search_form_icon" width="20" height="20" viewBox="0 0 20 20"><g fill="none" stroke="#7D7F81" stroke-width="1.4"><circle cx="9" cy="9" r="6"></circle><path d="M13.5,13.5 L17,17" stroke-linecap="round"></path></g></svg>
+        <input class="tgme_header_search_form_input js-header_search" placeholder="Search" name="q" autocomplete="off" value="" />
+        <a href="/s/HarnessLLM" class="tgme_header_search_form_clear"><svg class="tgme_action_button_icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"><g class="icon_body" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#000000" stroke-width="1.5"><path d="M6 14l8-8m0 8L6 6" stroke-dasharray="0,11.314" stroke-dashoffset="5.657"/><path d="M26 14l8-8m0 8l-8-8" stroke-dasharray="0.371,10.943" stroke-dashoffset="5.842"/><path d="M46 14l8-8m0 8l-8-8" stroke-dasharray="1.982,9.332" stroke-dashoffset="6.647756"/><path d="M66 14l8-8m0 8l-8-8" stroke-dasharray="5.173,6.14" stroke-dashoffset="8.243"/><path d="M86 14l8-8m0 8l-8-8" stroke-dasharray="7.866,3.448" stroke-dashoffset="9.59"/><path d="M106 14l8-8m0 8l-8-8" stroke-dasharray="9.471,1.843" stroke-dashoffset="10.392"/><path d="M126 14l8-8m0 8l-8-8" stroke-dasharray="10.417,0.896" stroke-dashoffset="10.866"/><path d="M146 14l8-8m0 8l-8-8" stroke-dasharray="10.961,0.353" stroke-dashoffset="11.137"/><path d="M166 14l8-8m0 8l-8-8" stroke-dasharray="11.234,0.08" stroke-dashoffset="11.274"/><path d="M186 14l8-8m0 8l-8-8"/></g></svg></a>
+      </form>
+    </div>
+    <div class="tgme_header_right_column">
+      <section class="tgme_right_column">
+        <div class="tgme_channel_info">
+          <div class="tgme_channel_info_header">
+            <i class="tgme_page_photo_image bgcolor3" data-content="ПH"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i>
+            <div class="tgme_channel_info_header_title_wrap">
+              <div class="tgme_channel_info_header_title"><span dir="auto">Просто Harness</span></div>
+              <div class="tgme_channel_info_header_labels"></div>
+            </div>
+            <div class="tgme_channel_info_header_username"><a href="https://t.me/HarnessLLM">@HarnessLLM</a></div>
+          </div>
+          <div class="tgme_channel_info_counters"><div class="tgme_channel_info_counter"><span class="counter_value">93</span> <span class="counter_type">subscribers</span></div><div class="tgme_channel_info_counter"><span class="counter_value">1.62K</span> <span class="counter_type">photos</span></div><div class="tgme_channel_info_counter"><span class="counter_value">354</span> <span class="counter_type">videos</span></div><div class="tgme_channel_info_counter"><span class="counter_value">39</span> <span class="counter_type">files</span></div><div class="tgme_channel_info_counter"><span class="counter_value">1.99K</span> <span class="counter_type">links</span></div></div>
+          <div class="tgme_channel_info_description">Канал о современных AI-технологиях, LLM, Harness.<br/>Инструменты, кейсы, автоматизация и практические решения для разработчиков и IT-команд.<br/><br/><a href="http://iskadev.com/" target="_blank" rel="noopener">iskadev.com</a></div>
+          <a class="tgme_channel_download_telegram" href="//telegram.org/dl?tme=cf2c0e9d9fa1de07bc_6077320819769432681">
+            <svg class="tgme_channel_download_telegram_icon" width="21px" height="18px" viewBox="0 0 21 18"><g fill="none"><path fill="#ffffff" d="M0.554,7.092 L19.117,0.078 C19.737,-0.156 20.429,0.156 20.663,0.776 C20.745,0.994 20.763,1.23 20.713,1.457 L17.513,16.059 C17.351,16.799 16.62,17.268 15.88,17.105 C15.696,17.065 15.523,16.987 15.37,16.877 L8.997,12.271 C8.614,11.994 8.527,11.458 8.805,11.074 C8.835,11.033 8.869,10.994 8.905,10.958 L15.458,4.661 C15.594,4.53 15.598,4.313 15.467,4.176 C15.354,4.059 15.174,4.037 15.036,4.125 L6.104,9.795 C5.575,10.131 4.922,10.207 4.329,10.002 L0.577,8.704 C0.13,8.55 -0.107,8.061 0.047,7.614 C0.131,7.374 0.316,7.182 0.554,7.092 Z"></path></g></svg>Download Telegram
+          </a>
+          <div class="tgme_footer">
+            <div class="tgme_footer_column">
+              <h5><a href="//telegram.org/faq">About</a></h5>
+            </div>
+            <div class="tgme_footer_column">
+              <h5><a href="//telegram.org/blog">Blog</a></h5>
+            </div>
+            <div class="tgme_footer_column">
+              <h5><a href="//telegram.org/apps">Apps</a></h5>
+            </div>
+            <div class="tgme_footer_column">
+              <h5><a href="//core.telegram.org/">Platform</a></h5>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="tgme_header_info">
+      <a class="tgme_channel_join_telegram" href="//telegram.org/dl?tme=cf2c0e9d9fa1de07bc_6077320819769432681">
+        <svg class="tgme_channel_join_telegram_icon" width="19px" height="16px" viewBox="0 0 19 16"><g fill="none"><path fill="#ffffff" d="M0.465,6.638 L17.511,0.073 C18.078,-0.145 18.714,0.137 18.932,0.704 C19.009,0.903 19.026,1.121 18.981,1.33 L16.042,15.001 C15.896,15.679 15.228,16.111 14.549,15.965 C14.375,15.928 14.211,15.854 14.068,15.748 L8.223,11.443 C7.874,11.185 7.799,10.694 8.057,10.345 C8.082,10.311 8.109,10.279 8.139,10.249 L14.191,4.322 C14.315,4.201 14.317,4.002 14.195,3.878 C14.091,3.771 13.926,3.753 13.8,3.834 L5.602,9.138 C5.112,9.456 4.502,9.528 3.952,9.333 L0.486,8.112 C0.077,7.967 -0.138,7.519 0.007,7.11 C0.083,6.893 0.25,6.721 0.465,6.638 Z"></path></g></svg>Join
+      </a>
+      <a class="tgme_header_link" href="https://t.me/HarnessLLM">
+        <i class="tgme_page_photo_image bgcolor3" data-content="ПH"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i>
+        <div class="tgme_header_title_wrap">
+          <div class="tgme_header_title"><span dir="auto">Просто Harness</span></div>
+          <div class="tgme_header_labels"></div>
+        </div>
+        <div class="tgme_header_counter">93 subscribers</div>
+      </a>
+    </div>
+  </div>
+</header>
+<main class="tgme_main" data-url="/HarnessLLM">
+  <div class="tgme_container">
+    <section class="tgme_channel_history js-message_history">
+      <div class="tgme_widget_message_centered js-messages_more_wrap"><a href="/s/HarnessLLM?before=2796" class="tme_messages_more js-messages_more" data-before="2796"></a></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2796" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6IjI3OTZnIiwidCI6MTc4NzA3NDI1MCwiaCI6IjFhZTQzZTQ5NDk3MDU5NjZmZSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/aizzzone/4"><span dir="auto">AI ZONE</span></a></div>
+
+<div class="tgme_widget_message_grouped_wrap js-message_grouped_wrap" data-margin-w="2" data-margin-h="2" style="width:453px;">
+  <div class="tgme_widget_message_grouped js-message_grouped" style="padding-top:42.605%">
+    <div class="tgme_widget_message_grouped_layer js-message_grouped_layer" style="width:453px;height:193px">
+      <a class="tgme_widget_message_photo_wrap grouped_media_wrap blured js-message_photo" style="left:0px;top:0px;width:276px;height:193px;margin-right:2px;margin-bottom:0px;background-image:url('https://cdn4.telesco.pe/file/UXTq2KtZIYlsA1jwvkt4sd7OjEeMCKbpqugoobBPzuYMoT_Sxnc5chv6Q53z9K3mfqRJVrFWE_-8Zh1PYhaTSdoFfUGKVCr3k3n8JZNNfaWngiI2o-6OM7agyssu2KvtNCjDoLzHaUjxUcolXhbTpLm1Yeva3qjgnIYvgoEn4LOxWn0n-awl9VXKgX0E8zznFsSHOkH4N4HFIoLWdwSCjveusSPd10TnMtR2vGegsZz_ImBt19P5UmPFfOk_6pUiDYQPXJnBRbyKAXdLtOodoyX_bUIOeSR0xAaBBtCdhdumV4mF1MVfMJaJ9dB-vshQCz6cu2Lw8YC_BMmzUpfmTg.jpg')" data-ratio="1.4260249554367" href="https://t.me/HarnessLLM/2796?single">
+  <div class="grouped_media_helper" style="top:0;bottom:0;left:88px;right:89px;">
+    <div class="tgme_widget_message_photo grouped_media" style="left:0;right:0;top:-1px;bottom:0px;"></div>
+  </div>
+</a><a class="tgme_widget_message_photo_wrap grouped_media_wrap blured js-message_photo" style="left:278px;top:0px;width:175px;height:193px;margin-right:0px;margin-bottom:0px;background-image:url('https://cdn4.telesco.pe/file/Doll7eWTHXfobYnxzvsWA_EJTlz-1Lihg_YHqodM0-l6C3EsvIOkUB55a0E4x1B1gAIYdBHdYDUC3rQdCCl90HtjJtWf29350K-LlaJddFrNeS-tgbR6fyYUdqMvz5NhBiVplIMfCTb_IGJjdREkTcW0I1PXI4WGl7JC8rRSey9yu9pwrer3cPzxiYXDzaYKuo0cGbvD7qW5jnozGa7ih8TRoGQM7osrqjtcLLTgbofbLzn-8PXLeMM4WftGLUJFE4fOGmgfbuMGgg72Rl7D2khLSZFb_0zCIR6TP4i1uOChXAoMOurcGyZgmi8RE2Yfd_GogwTeO3Izuj4Hla8X0A.jpg')" data-ratio="0.90296052631579" href="https://t.me/HarnessLLM/2797?single">
+  <div class="grouped_media_helper" style="top:0;bottom:0;left:139px;right:139px;">
+    <div class="tgme_widget_message_photo grouped_media" style="left:0;right:0;top:-1px;bottom:0px;"></div>
+  </div>
+</a>
+    </div>
+  </div>
+</div><div class="tgme_widget_message_text js-message_text" dir="auto"><div class="tgme_widget_message_text js-message_text" dir="auto">Инструкция по регистрации</div></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">10</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2796"><time datetime="2026-08-16T14:02:45+00:00" class="time">14:02</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2798" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6Mjc5OCwidCI6MTc4NzA3NDI1MCwiaCI6IjAxODQyYzcyMDZjYmIxMmVmNiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<span class="tgme_widget_message_forwarded_from_name"><span dir="auto">MainGit.py</span></span></div>
+
+<div class="tgme_widget_message_text js-message_text" dir="auto">𝗦𝘂𝗽𝗲𝗿𝗚𝗿𝗼𝗸 𝗛𝗲𝗮𝘃𝘆 теперь даёт 𝗖𝘂𝗿𝘀𝗼𝗿 𝗨𝗹𝘁𝗿𝗮 за &#036;𝟬 на весь срок подписки <i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9180.png')"><b>👀</b></i><br/><br/>Cursor изменил условия связки с 𝗦𝘂𝗽𝗲𝗿𝗚𝗿𝗼𝗸 𝗛𝗲𝗮𝘃𝘆: теперь 𝗖𝘂𝗿𝘀𝗼𝗿 𝗨𝗹𝘁𝗿𝗮 остаётся бесплатным столько, сколько активна подписка SuperGrok Heavy.<br/><br/>› Cursor Ultra обычно стоит 𝗨𝗦 &#036;𝟮𝟬𝟬/мес  <br/>› SuperGrok Heavy — 𝗨𝗦 &#036;𝟯𝟬𝟬/мес  <br/>› отдельная карта для Cursor не нужна  <br/>› Ultra подключается за 𝗨𝗦 &#036;𝟬  <br/>› доступ сохраняется при продлении Heavy<br/><br/>① Открываем Cursor  <br/>② Выбираем `Get access with SuperGrok Heavy`  <br/>③ Привязываем Grok-аккаунт с активным Heavy  <br/>④ Получаем Cursor Ultra<br/><br/>※ Один Grok-аккаунт можно связать только с одним Cursor-аккаунтом. Team-аккаунты в промо не участвуют.<br/><br/>𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹:<br/><a href="https://cursor.com/help/grok-bot/supergrok-heavy" target="_blank" rel="noopener">https://cursor.com/help/grok-bot/supergrok-heavy</a></div><a class="tgme_widget_message_link_preview" href="https://cursor.com/help/grok-bot/supergrok-heavy">
+  
+  <div class="link_preview_site_name accent_color" dir="auto">Cursor Documentation</div>
+  <i class="link_preview_image" style="background-image:url('https://cdn4.telesco.pe/file/tcxZI1rqUdlj4emhAIXH7l51ozdD7SwegdoD_l8WB2AmJJniPAj2u2M2D2jOYyP1BBxYw9GTqC0hBPhuVT0trpxFXMCF0yxkMCLOnptNwgLb4MJlpvoMvfumQa-geQZvB_lx-r9Fl2aaNd56MxROCct6ZOAFjs8qSe5_TdYHFuGydRTiPp-cp5uQNJvWpD1uKTu-S7I_zpcgpPwKGytfiGvOMJrvo7W9hUcsftHLsL6GTYpdApL8VjKA0BSYmtQgYOHCFxd75zT9pVwndcvypB24CwnCtpDjxnVnw_ddAYpVk8a28keK3QRX6bV3MN9pX7H4-zzw6bBpfQoLuHPGFA.jpg');padding-top:52.5%"></i>
+  <div class="link_preview_title" dir="auto">Get access with SuperGrok Heavy | Cursor Docs</div>
+  <div class="link_preview_description" dir="auto">Link your Grok account to unlock free Cursor Ultra if you subscribe to SuperGrok Heavy.</div>
+</a>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">12</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2798"><time datetime="2026-08-16T14:03:07+00:00" class="time">14:03</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-20 js-widget_message" data-post="HarnessLLM/2799" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6Mjc5OSwidCI6MTc4NzA3NDI1MCwiaCI6IjE1ZWRmYjdjMmE0NjIyMWFjMSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/abuz_ai/489"><span dir="auto">Абузим сервисы</span></a></div>
+
+<div class="media_supported_cont"><div class="tgme_widget_message_text js-message_text" dir="auto"><tg-emoji emoji-id="5319084384962248505"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F92BB.png')"><b>💻</b></i></tg-emoji> Идеальная схема прогрева (родилась прямо в разговоре) <tg-emoji emoji-id="5460795800101594035"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F97A3.png')"><b>🗣️</b></i></tg-emoji><br/><br/>Рассказывал тут человеку одну фишку, и понял это же готовый мануал. Ловите замкнутый круг для грамотной работы с аккаунтами без лишних движений <tg-emoji emoji-id="5334565920998175923"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F95B9.png')"><b>🕹</b></i></tg-emoji><br/><br/>Как это работает <tg-emoji emoji-id="5334565920998175923"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F95B9.png')"><b>🕹</b></i></tg-emoji>:<br/><br/>• Шаг 1: Берем свои обычные Google-аккаунты .<br/>• Шаг 2: Через них регаем себе свежие профили на GitHub .<br/>• Шаг 3: Прогрев <tg-emoji emoji-id="5289722755871162900"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F94A5.png')"><b>🔥</b></i></tg-emoji>. Привязываем эти гитхабы к Cursor. Пока вы там кодите и используете ИИ, аккаунты живут своей жизнью. Платформа видит естественную активность, и профили отлично «греются» <tg-emoji emoji-id="5197503331215361533"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9388.png')"><b>📈</b></i></tg-emoji>.<br/>• Шаг 4: Профит <i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F92B0.png')"><b>💰</b></i>. Дальше пускаем эти уже трастовые гитхабы себе же в рефералы на Agent Router <tg-emoji emoji-id="5449528739379568664"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9A80.png')"><b>🚀</b></i></tg-emoji>.<br/><br/>Круг замкнулся <i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E299BB.png')"><b>♻️</b></i>  Никаких пустых простоев, аккаунты работают на вас на каждом этапе <i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9BA0.png')"><b>🛠️</b></i>.<br/><br/>P.S. Ну а бритоногому отдельный привет <tg-emoji emoji-id="5208644321762358173"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29C8C.png')"><b>✌️</b></i></tg-emoji><br/><br/><b>Купить Google можно тут</b> <tg-emoji emoji-id="5231102735817918643"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9187.png')"><b>👇</b></i></tg-emoji><br/><br/><a href="https://t.me/Abuz_ai_shop_bot" target="_blank" rel="noopener">https://t.me/Abuz_ai_shop_bot</a></div></div><div class="media_not_supported_cont"><div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">Please open Telegram to view this post</div>
+    <a href="https://t.me/HarnessLLM/2799" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+  </div>
+</div></div><a class="tgme_widget_message_link_preview" href="https://t.me/Abuz_ai_shop_bot">
+  <i class="link_preview_right_image" style="background-image:url('https://cdn4.telesco.pe/file/dmXJ1WSuNoG2mAkeV80JxB65xZ3Vg2YWylmxcHE9qMtpDEey-9_TsIWfbh1lKK1ULqtkiV7O3x7gYsDASrNcrZwN1RFcI2Q7_5DwUz7_ukBkwh8Wc5lYSEDqU_ZDM-6s9nH1Gv0F0h1HxC-Ewq91yLjEfE3PB6Ig9jMkxvDb9PX_9ruEBT2s-8ayPN-HDF2HEYVTcTNF_Kn6s3a3RJboy7c8ptOPuLnGKu59ffdXRa5P85O1YSqFL4dsKfxkl1M32ZKi5Wrq52OHxD2J7gJuxiRRtgMAp-5kXirBn2KZDb0Hgsgi2XAKI6EkXl5_Ik_gKFs5r0N9WdRzlSmTyVp4iQ.jpg')"></i>
+  <div class="link_preview_site_name accent_color" dir="auto">Telegram</div>
+  
+  <div class="link_preview_title" dir="auto">Abuz_ai_shop</div>
+  <div class="link_preview_description" dir="auto">Реферальная программа 15%</div>
+</a>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">11</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2799"><time datetime="2026-08-16T14:03:23+00:00" class="time">14:03</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-14 js-widget_message" data-post="HarnessLLM/2800" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwMCwidCI6MTc4NzA3NDI1MCwiaCI6IjVmODJhNDI4NWIwZDk3MzcxZSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/turboproject/5001"><span dir="auto">AI Projects</span></a>&nbsp;(<span class="tgme_widget_message_forwarded_from_author" dir="auto">Vladimir Ivanov</span>)</div>
+
+<a class="tgme_widget_message_photo_wrap 5192910809045080910 1209068766_460004174" href="https://t.me/HarnessLLM/2800" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/JB4MdKx2ihEqjZxLqKlvdQC7lFrzcg-TE-Hjuo2sVvMPDg2R_yRDiwniUANnrp9VMzKBy3NkBcqrSVgQBt27MexDKBCfoh2rpOQrlpPk7MbYb2u3Mrklqt9UQuEqMxy9rv0MWCnv7XqrsBmve8dw0GRgnVwYmIaBDT6Lg6JoS8SzJsVbAH5xO91Q_g2uj3hVvHveYtEg4ofsqQysRIN9Fje997IF-kUTtGSzlBk9uAh3VsFVlXBWkUu16pWSuyS2PZXOnq0XVW4xuwnfIvinKhpizNSP8ZPaVsQlbql8NWnLZbC1oHwrhmH3_S9T-GSz9tufxYwTLMj0M0NFjbIDdw.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:86.25%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto">DeepSeek прямо уточнил, что под &quot;минималистичный агент&quot; для бенчмарков использовался DeepSeek Harness в минимальном окружении. Это вероятно первый прецедент, когда вендор LLM перестал дурить сообщество, когда бенчмарки делаются на адаптированном агенте под них (и обычно на страшном перерасходе токенов), а сам вендор выдает совсем другой кодирующий агент разработчикам.<br/>&nbsp;<br/><a href="https://api-docs.deepseek.com/zh-cn/news/news260813/" target="_blank" rel="noopener">https://api-docs.deepseek.com/zh-cn/news/news260813/</a></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">11</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2800"><time datetime="2026-08-16T14:09:50+00:00" class="time">14:09</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2801" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwMSwidCI6MTc4NzA3NDI1MCwiaCI6IjlkZjYzMWI2Yzg0NWM5MGFkMyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/ljlpups"><span dir="auto">v a d i m</span></a></div>
+
+<a class="tgme_widget_message_photo_wrap 5192667073945999933 1209012017_460003901" href="https://t.me/HarnessLLM/2801" style="width:637px;background-image:url('https://cdn4.telesco.pe/file/YDQJ5EPcz8LO985OIM6a-FjR9KYdM586xl3Gp7iCbnZDmh02IQcrNnN6fkWTZc5lYaZ3ZzDfmb4CTYgLE680ckDruBq81z8A66G9PxUKkFn6kmsCEGo87YDtR1YgIdInFoM4HRhmTrHDgzaWwAeFsj5o3K2_yuxPpF03tAEtf_HWZAS3lmllWLK0h7HpYTFkTJHLhYhHKWCFh1OlYdpAfn_mr_0jxo4gxO2gsw9mkZkjqt6w6wuxrxWFWBQGZWOPLRaZCdb8djNgxlHXXjilYCnsThEGJue-YUeQ_r9AASVX_OXwiAw_hp-jDs6pvaxGe3XCQnGhHh7gPJeOlPqvSA.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:125.58869701727%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><a href="https://t.me/Piratkin_Bot" target="_blank">@Piratkin_Bot</a> - там типочки сделали бесплатного бота в котором собраны все актуальные абузы нейронок<br/><br/>+ джейлбрейки</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">13</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2801"><time datetime="2026-08-16T14:10:20+00:00" class="time">14:10</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2802" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwMiwidCI6MTc4NzA3NDI1MCwiaCI6ImZjYWM5NGUxNzc2ODVjNmIwYyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/Piratkin_Bot"><span dir="auto">Пираткин AI</span></a></div>
+
+<div class="media_supported_cont"><div class="tgme_widget_message_text js-message_text" dir="auto"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9396.png')"><b>📖</b></i> Джейлбрейк GPT 5.6<br/><br/><b>Актуальный джейлбрейк на GPT 5.6</b><br/><br/><tg-emoji emoji-id="5213147006561692829"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F949B.png')"><b>🔛</b></i></tg-emoji>Инструкция:<br/><br/><tg-emoji emoji-id="5215730283361348240"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9498.png')"><b>🔘</b></i></tg-emoji>Заходим на <a href="http://github.com/MDX-Tom/gpt-5.6-instruct" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">гитхаб</a>,скачиваем самый новый релиз<br/><tg-emoji emoji-id="5215730283361348240"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9498.png')"><b>🔘</b></i></tg-emoji>Расспаковываем архив<br/><tg-emoji emoji-id="5215730283361348240"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9498.png')"><b>🔘</b></i></tg-emoji>Открываем PowerShell с правами админа там где лежит папка и прописываем:<br/><blockquote>py -3 .&#092;<a href="http://codex-instruct.py/" target="_blank" rel="noopener">codex-instruct.py</a> --apply --codex-dir &quot;&#036;env:USERPROFILE&#092;.codex&quot;</blockquote><br/><tg-emoji emoji-id="5215730283361348240"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9498.png')"><b>🔘</b></i></tg-emoji>Готово,запускаем codex</div></div><div class="media_not_supported_cont"><div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">Please open Telegram to view this post</div>
+    <a href="https://t.me/HarnessLLM/2802" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+  </div>
+</div></div><a class="tgme_widget_message_link_preview" href="https://github.com/MDX-Tom/gpt-5.6-instruct">
+  
+  <div class="link_preview_site_name accent_color" dir="auto">GitHub</div>
+  <i class="link_preview_image" style="background-image:url('https://cdn4.telesco.pe/file/faJnATUZAyGVDK3MKE3R92ratg_x526v4TtussxgsMnv7GT9EGC9y7GyyD-7upeCR2qOUFt6m1hDCXBe5twP5oJv1jJAGprmgYKmLdPvenLNuJfFVp1kFulb0TxBkvU44-BzNZ9FCcEuwlCcg4CKnyRt2JtRG0CCyR2F357Hoi5xmg3ZyrIuQ23kkphe2iUCIPTcDYtWnsSFDOnhFWXygMD23otVnGyntiT1WDEakRJyDbbfTyrLSVnWVwBrd3E84uX7hX3MmvsAE5olAGVn5Vs6e1t0eZ1DHOW6VDUHGFcypj_eT3vnM2rATkUE3QYWy7BQ4vXlmZMcbiU2tgN0Dw.jpg');padding-top:50%"></i>
+  <div class="link_preview_title" dir="auto">GitHub - MDX-Tom/gpt-5.6-instruct: A Codex jailbreak prompt and test pack for gpt-5.6-sol. 针对 gpt-5.6 系列的 Codex 破甲提示词与测试包。</div>
+  <div class="link_preview_description" dir="auto">A Codex jailbreak prompt and test pack for gpt-5.6-sol. 针对 gpt-5.6 系列的 Codex 破甲提示词与测试包。 - MDX-Tom/gpt-5.6-instruct</div>
+</a>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">15</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2802"><time datetime="2026-08-16T14:11:15+00:00" class="time">14:11</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2803" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwMywidCI6MTc4NzA3NDI1MCwiaCI6IjZiNjUyZDNiNmZlODY5OWM1MSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/Piratkin_Bot"><span dir="auto">Пираткин AI</span></a></div>
+
+<div class="media_supported_cont"><div class="tgme_widget_message_text js-message_text" dir="auto"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9396.png')"><b>📖</b></i> Китайские модели<br/><br/><b>Получаем много китайских моделей совершенно бесплатно&#33;&#33;&#33;</b><br/><br/><tg-emoji emoji-id="5213147006561692829"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F949B.png')"><b>🔛</b></i></tg-emoji>Инструкция:<br/><br/><tg-emoji emoji-id="5215553987838749679"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA1.png')"><b>🟡</b></i></tg-emoji>Заходим на <a href="https://api.hcnsec.cn/sign-up?aff=dbbN" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">сайт</a><br/><tg-emoji emoji-id="5215553987838749679"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA1.png')"><b>🟡</b></i></tg-emoji>Регистрируемся через почту,получаем 29200 юаней<br/><tg-emoji emoji-id="5215553987838749679"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA1.png')"><b>🟡</b></i></tg-emoji>Добавляем в Opencode и пользуемся&#33;&#33;&#33;<br/><br/><b>Список моделей все время меняют,поэтому следим</b></div></div><div class="media_not_supported_cont"><div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">Please open Telegram to view this post</div>
+    <a href="https://t.me/HarnessLLM/2803" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+  </div>
+</div></div><a class="tgme_widget_message_link_preview" href="https://api.hcnsec.cn/sign-up?aff=dbbN">
+  
+  <div class="link_preview_site_name accent_color" dir="auto">新疆幻城网安科技公益大模型API网关 | 免费GPT·Claude·Gemini接口</div>
+  <i class="link_preview_image" style="background-image:url('https://cdn4.telesco.pe/file/DcagSIhjAGsOOsVD6-aeDbmjIRpF4T_jjOJP8Zg1yTMdVtxECquN8ypixT5QLk3nmmjmxkjSiiZzCSH8lCWPiVC_J-yozukBXgpkvzmwwO7lv0CJPoa_4Z3l1_A3CC8bk-oj-L-ttLXJ57lUPc5oj5rkvmNohiu2Sc8Z0xssMhG70xHrxNLbQQfEB9T3i9fCe5nVYRzCk8obIfSS5Y9ijSymDQGnOJvSE0lrboV4DeNpdg8E2D-xr2wrwiXkwypJ30YBB4HLGs4gHZU3k2Rf3Wb60jkDrKbv-WCxc2GDlLwH1DVWKB9FAPHVSOHin2h_LQoXNuZZZpYPGGEZEFYdbg.jpg');padding-top:93.25%"></i>
+  
+  <div class="link_preview_description" dir="auto">新疆幻城网安科技公益大模型API平台，提供免费GPT、Claude、Gemini等大语言模型API接口，兼容OpenAI格式，支持Claude Code、Cursor、GitHub Copilot等主流AI编程工具对接，公益免费、高速稳定，助力开发者低成本接入AI大模型。</div>
+</a>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">17</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2803"><time datetime="2026-08-16T14:11:49+00:00" class="time">14:11</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2804" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwNCwidCI6MTc4NzA3NDI1MCwiaCI6ImNlMjNkMjE5NmQ1ZjViYmFlOCJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/Piratkin_Bot"><span dir="auto">Пираткин AI</span></a></div>
+
+<div class="media_supported_cont"><div class="tgme_widget_message_text js-message_text" dir="auto"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9396.png')"><b>📖</b></i> Обход лимитов<br/><br/><b>Обходим лимиты в любом сервисе&#33;&#33;&#33;&#33;</b><br/><br/>Очень давно был <a href="https://t.me/c/2002176741/83" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">пост</a> про omniroute и бесплатный sonnet 4.5,но с помощью omniroute можно не только получить sonnet 4.5,а также обходить лимиты.<br/><br/>Omniroute можно добавить аккаунты,апи и куки любых сервисов и все под одним апи.<br/><br/>Допустим мультим гемени про и GoRouter в омнироут,вставляем апи и юрл omniroute в opencode и мы получаем гигантские лимиты на gemini и на opus 4.6 через gemini,а также opus 4.8,5 через GoRouter.<br/><br/>Как только на одном аккаунте/апи заканчиваются лимиты omniroute переключается на другой.<br/><br/><tg-emoji emoji-id="5213147006561692829"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F949B.png')"><b>🔛</b></i></tg-emoji><b>Инструкция:</b><br/><br/><tg-emoji emoji-id="5215438204110382731"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA3.png')"><b>🟣</b></i></tg-emoji>Заходим на <a href="https://nodejs.org/en/download" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">сайт</a>,скачиваем node js версии 22.23.2<br/><tg-emoji emoji-id="5215438204110382731"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA3.png')"><b>🟣</b></i></tg-emoji>Открываем cmd и вписываем команду &quot;npm install omniroute&quot; и ждем окончания загрузки <br/><tg-emoji emoji-id="5215438204110382731"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA3.png')"><b>🟣</b></i></tg-emoji>В этом же окне пишем &quot;omniroute&quot;,у вас сразу открывается панель управления <br/><tg-emoji emoji-id="5215438204110382731"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA3.png')"><b>🟣</b></i></tg-emoji>Добавляем аккаунты и создаем апи ключ<br/><tg-emoji emoji-id="5215438204110382731"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA3.png')"><b>🟣</b></i></tg-emoji>Добавляем Omniroute в opencode,url:localhost:20128/v1<br/>Ваш апи,айди моделей можно узнать при нажатии на выбранного провайдера.<br/><br/><b>Omniroute работает пока запущен cmd,поэтому не закрываем&#33;&#33;&#33;&#33;</b></div></div><div class="media_not_supported_cont"><div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">Please open Telegram to view this post</div>
+    <a href="https://t.me/HarnessLLM/2804" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+  </div>
+</div></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">19</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2804"><time datetime="2026-08-16T14:12:22+00:00" class="time">14:12</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2805" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwNSwidCI6MTc4NzA3NDI1MCwiaCI6IjFkMzMyZDFlNWExN2MwYjIxNyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/TVS_TEAM/4605"><span dir="auto">ТЕМКА В СХЕМКЕ</span></a></div>
+
+<a class="tgme_widget_message_photo_wrap 5192841956424359227 1209052735_460004667" href="https://t.me/HarnessLLM/2805" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/TwG2PZ8QDbp0-2tfEqr38wSn_weAHWs5YpIsKsBzhpcvYi0Xig8wXoTQYwQEi4kINJlHZy1uoGLWDRR72yMJ13Bba1S2mpa3DEeNWsa5P7lu_8Mt3ncjZd35UXDUeKRU_o3glHGYI0Z_pJG6a73YJP62cLwZ2b2Y1K8gwcMQVWW70ljvpXg3_mj8kH3YfrB1-wzgMpzk2N_w8b2FgWo8p3OteLJPQ6_FGwobKFKP2r0WpgwSP-zXDiM2963C-gJho-TTJll5QDypxht4PjPxDqrG-6hLedz__pttQ1Mr-jso1ltrB1_aSf_8LkmDU5G79hAErWGwjAg1d9gcsoRXuw.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:52.625%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Первые поинты пошли - пора работать</b><br/><br/>Как я и <a href="https://t.me/TVS_TEAM/4601" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">говорил</a>, народу и вправду немного, прогнал тестово 800 баксов, чтоб акк активировать, а уже 2300 в лидерборде<br/><br/>У некоторых были вопросы как использовать кошелек от Робингуда, в нашем случае мы можем чисто приконнектиться и депнуть через него за это будут давать х2 поинтов (качаем - <a href="https://robinhood.com/eu/en/crypto/wallet/" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">ТЫК</a>)<br/><br/>Крутим Lighter x Robinhood - <a href="https://robinhoodchain.lighter.xyz/?referral=TVSTEAM" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">ТЫК</a><br/><br/>Пул ревардов жирный (&#036;25 млн), а народу немного и в перспективе сыпануть могут очень хорошо, так что, это идеальная активность для тех, кто не знает как провести это воскресенье</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">18</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2805"><time datetime="2026-08-16T14:16:40+00:00" class="time">14:16</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-2 js-widget_message" data-post="HarnessLLM/2806" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwNiwidCI6MTc4NzA3NDI1MCwiaCI6IjM2NjA2NmY1M2JmNTc3ZWMxYiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/valencylab/199"><span dir="auto">Valency Labs | AI</span></a></div>
+
+<div class="media_supported_cont"><a class="tgme_widget_message_photo_wrap 5192695326240874013 1209018595_460004893" href="https://t.me/HarnessLLM/2806" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/dPbeJE4lKMnChvKc36BLl4dPccKJi-KmbZo5mSZxNqvdGuPlyCTMtgT4TCgGqK6mgV3t9VIJNiHlpD4JrlTdWjizdBzHXkTWtpcu4qr_Til9m-d63Rgla1Y69xHvXzAfuCYEqaZ0khZ4p-ISNgnMaI1h6thf-8C7WMs_Iukpywq71EzrdbaojggS7sEXA2ZdDaBteP1-2y2ltLSAymijbg64oSUA0zq-E-N6CaXg8ApEyNqUS1C0TIgzyv-J72fVFwVdYF6NMx4W0Kx6qwK4Nm5YhtAEohDS6cZEDT6-Tla8qceeQCXM7022ipHNy69bwwkdJcCGOZ5RHm8dncOrTw.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:56.25%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>GLM 5.3 БЕСПЛАТНО: 100 лямов токенов на аккаунт</b> <tg-emoji emoji-id="5334681713316479679"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F93B1.png')"><b>📱</b></i></tg-emoji><br/>Новое видео на канале&#33; В нем рассказал о новом способе на GLM 5.3, там на новые аккаунты дают по 100 миллионов токенов<br/><br/><b>Ссылка на видео:</b><br/><a href="https://youtu.be/nAc-m09n6Wg" target="_blank" rel="noopener">https://youtu.be/nAc-m09n6Wg</a><br/><a href="https://youtu.be/nAc-m09n6Wg" target="_blank" rel="noopener">https://youtu.be/nAc-m09n6Wg</a><br/><a href="https://youtu.be/nAc-m09n6Wg" target="_blank" rel="noopener">https://youtu.be/nAc-m09n6Wg</a><br/><br/><b>Инструкция:</b><br/><tg-emoji emoji-id="5021712394259268143"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA1.png')"><b>🟡</b></i></tg-emoji>Регистрируемся на <a href="https://z.ai/" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>сайте</b></a> через гугл, гитхаб или <a href="https://dustmail.net/" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>временную почту</b></a><br/><tg-emoji emoji-id="5021712394259268143"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA1.png')"><b>🟡</b></i></tg-emoji>Скачиваем ZCode по <a href="https://zcode.z.ai/en" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>ссылке</b></a> и входим со своего нового аккаунта<br/><tg-emoji emoji-id="5021712394259268143"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9FA1.png')"><b>🟡</b></i></tg-emoji>Закончились лимиты? Просто меняем аккаунт. Регистрация нового аккаунта занимает 30 секунд<br/><br/><blockquote>На просторах гитхаба нашел репо свитча аккаунтов но он у меня не работает, можете заценить и починить/переделать под себя - <a href="https://github.com/smartlizi/zcode-account-switcher" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>Ссылка</b></a></blockquote><br/><br/><tg-emoji emoji-id="5274099962655816924"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29D97.png')"><b>❗️</b></i></tg-emoji> Акция действует до 17 августа, после этого на новые аккаунты будут давать по 3кк токенов<br/><br/>Если понравился пост/видео, накиньте пожалуйста <b>реакций</b> на пост и нагоните максимального <b>актива</b> на <b>видео</b>. Спасибо, всех обнял&#33;<tg-emoji emoji-id="5301075720234081313"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29DA4.png')"><b>❤️</b></i></tg-emoji><br/><br/><a href="https://t.me/valencylab" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>Valency Labs</b></a><b> | </b><a href="https://t.me/+RqNlZj1nBwM1ZjRi" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>Чат</b></a><b> | </b><a href="https://www.youtube.com/@valency_labs" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>YouTube</b></a><b> | </b><a href="https://discord.gg/4MtB6DZPdx" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>Discord</b></a></div></div><div class="media_not_supported_cont"><div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">Please open Telegram to view this post</div>
+    <a href="https://t.me/HarnessLLM/2806" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+  </div>
+</div></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">11</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2806"><time datetime="2026-08-16T17:48:00+00:00" class="time">17:48</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2807" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwNywidCI6MTc4NzA3NDI1MCwiaCI6IjFkZGQ0MjNjZTdiODNjODZkYyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<span class="tgme_widget_message_forwarded_from_name">Nikolay</span></div>
+
+<div class="tgme_widget_message_text js-message_text" dir="auto"><a href="http://x.com/zrainbo/status/2088404366525169789" target="_blank" rel="noopener">x.com/zrainbo/status/2088404366525169789</a></div><a class="tgme_widget_message_link_preview" href="https://x.com/zrainbo/status/2088404366525169789">
+  <i class="link_preview_right_image" style="background-image:url('https://cdn4.telesco.pe/file/ERTe1I7K9XLzG1B6BuMDaGWoPM9FzbE-UyBwy8k_WM4vkxhLZfISsyiLRitMSRhTpaKcVHzMAR0O-d9N0Zcb7E5yg-_-3S2jtXzPhvm3DJzsnYg3aoc1jASAMbQ275DDBQygUltsE-H7axmysLjEqW8lZVhyq1YrRv100pGK6wRcbl5aHUPijIm22emAoFKVRCOYd_jYLDNnLTw8gvQkpX-ZWxNTKUfDukGTz284yHc1ULOWR8hfoasOY_m7itTRz34w_xqmcAECO7D0s9NdRNn4oCYUypJcNNSJxpfezRwKtAMZGOOsXtKuXst8qYSrRUJZJNDzxFFz8oRvHdappw.jpg')"></i>
+  <div class="link_preview_site_name accent_color" dir="auto">X (formerly Twitter)</div>
+  
+  <div class="link_preview_title" dir="auto">方寒 (@zrainbo) on X</div>
+  <div class="link_preview_description" dir="auto">突发！！！Deepseek大人脚踢Fable拳打GLM！！！登顶第一！！<br/><br/>所有骂 DeepSeek V4 Pro 不行的，先全体起立！<br/><br/>8月14日白天，中文互联网还在讨论“正式版缩水”“灰测版更强”“DeepSeek Harness 忙活半天做了个寂寞”。<br/><br/>几个小时后，GitHub 用户 xiaobright 用两个仓库，把同一个正式版 V4 Pro 从 91</div>
+</a>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">13</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2807"><time datetime="2026-08-16T17:49:05+00:00" class="time">17:49</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2808" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgwOCwidCI6MTc4NzA3NDI1MCwiaCI6IjExMzcwM2E1MWExYjQ2Y2QwZSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<span class="tgme_widget_message_forwarded_from_name">Nikolay</span></div>
+
+<div class="tgme_widget_message_text js-message_text" dir="auto">В X сейчас ведутся дискуссии экспертов, что DeepSeek явно имеет какое-то предобучение на определённого агента, т.к. заметно плавает результат тестов, аналогичных Terminal Bench, в зависимости от агента. Раньше такие эффекты не проявлялись. Сам DeepSeek указал в сносках по тестированию, что для корректного воспроизведения Terminal Bench на DeepSeek V4 нужно использовать агента-минималиста только из Bash и редактора текста, т.к. в пайплайне обучения использовался именно такой агент как скоростной. Это тоже интересно. Хотя периодически звучит утверждение, что Claude имеет обучение на Claude Code, но из paper от самого Anthropic видно, что это не так и они используют там специального агента, который часто делает разные приёмы brute force или организации «временных тестов» для получения чемпионских результатов Claude по тестам типа SWE-Bench в их табличках. На обычном Claude Code вы не повторите это, т.к. там другой агентский пайплайн с большим перерасходом токенов.<br/><br/>Но что интересно в случае DeepSeek, что эксперты заметили: Terminal Bench на удивление хорошо проходит в DeepSeek Harness, поэтому появились даже разные решения типа этого.<br/><br/>Лян Вэньфэн отметил в комментарии, что у него нет задачи, как у Anthropic, делать инструмент, которым может пользоваться каждый чайник. У него эталон — если его команда на DeepSeek Harness сможет нормально создавать код для целей DeepSeek. По его мнению, если профессионалы это у него достигли, то можно и чайников потом этому обучить, но не нужно подгонять решения под дилетантов. Что DeepSeek сам пользуется DSH, это видно, т.к. там даже лежат их внутренние скиллы.</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">12</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2808"><time datetime="2026-08-16T17:49:05+00:00" class="time">17:49</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2810" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxMCwidCI6MTc4NzA3NDI1MCwiaCI6IjJlMzM3Mjc3OWY4ZDgzZDhkOSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/deksden_notes/1131"><span dir="auto">DEKSDEN notes</span></a></div>
+
+<a class="tgme_widget_message_photo_wrap blured 5193002261783715272 1209090059_460004808" href="https://t.me/HarnessLLM/2810" style="width:461px;background-image:url('https://cdn4.telesco.pe/file/iNFhMGVPHbB7uIamne_9k5r5KM8d87Q1Z2RXSXMVRd3mPG1fyRBsjRAtraPoBCkr1yl1Tt6-XEzSG-xLNIuvT4WWRtiuNgMVxemTZulEIxpHHB_TBMvuDruPd7vnoUI63bZeLN4eprsjOAZytogKM0UlE8sY8wJnuqELyX5n8IshWlp6KQ_oe6Qbe9JVQbDFHSqWKl0R0jJ6UB-SxjHn_QXTPRM8WBk_tZ6t70meys6bVBallaWvsCTok3J21ViKGGabPbutiXPKLHfxP70bFqrBycqZw31ez9NG1yLki1FkENkJvYkUzeUh9Xrs8E8PclOB0I-VtHQwVLU96ZaLCw.jpg')">
+  <div class="tgme_widget_message_photo" style="width:76.833333333333%;padding-top:133.33333333333%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29AAA.png')"><b>⚪️</b></i> Акция SuperGrok на 50% дешевле 2 месяца<br/></b><br/><br/>Кому надо супергрок за &#036;15 в месяц попробовать? <br/><br/><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9497.png')"><b>🔗</b></i> URL с акцией такой: <a href="https://grok.com/supergrok/targeted-offer/email-supergrok-50-off-2mo" target="_blank" rel="noopener">https://grok.com/supergrok/targeted-offer/email-supergrok-50-off-2mo</a><br/><br/>Пользуйтесь кому надо&#33; я взял попробовать, к слову<br/><br/><a href="https://t.me/deksden_notes" target="_blank">@deksden_notes</a></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">12</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2810"><time datetime="2026-08-16T18:04:00+00:00" class="time">18:04</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-20 js-widget_message" data-post="HarnessLLM/2811" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxMSwidCI6MTc4NzA3NDI1MCwiaCI6IjhjYmZlMmRhMGI0NTlhZDgwZCJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/abuz_ai/490"><span dir="auto">Абузим сервисы</span></a></div>
+
+<div class="media_supported_cont"><div class="tgme_widget_message_text js-message_text" dir="auto">Ох, кхм-кхм... Здорово, ребятишки. Пока я тут крепкий пуэрчик в термосе заваривал да стримеры на щуку крутил, гляжу в этих ваших интернетах невиданная щедрость привалила. Прям как в старые добрые, только тут, понимаешь, токены раздают. Аж 100 миллионов на эту... как её... GLM-5.3&#33; <tg-emoji emoji-id="5391090636961099009"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F98AE.png')"><b>😮</b></i></tg-emoji><br/><br/><tg-emoji emoji-id="5447358977736202700"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E296AB.png')"><b>▫️</b></i></tg-emoji> Чё за суета-то?<br/>Только до 17 августа (завтра уже, так что шевелите поршнями&#33;) на ихнем zcode можно даром забрать 100 мультов токенов. <br/><br/>Дают только салагам  кто в первый раз пришел. Схема-то проще пареной репы: завел свежий аккаунт, забрал талоны на токены, и иди себе, билди свои алгоритмы.<br/><br/><tg-emoji emoji-id="5348235470461483629"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29AA1.png')"><b>⚡️</b></i></tg-emoji> Чего делать надо, записывайте:<br/><tg-emoji emoji-id="5233654934234222961"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29E96.png')"><b>➖</b></i></tg-emoji> Идем на их сайт и прописываемся. Гугл там, гитхаб или почта-однодневка  всё сгодится.<br/><tg-emoji emoji-id="5233654934234222961"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29E96.png')"><b>➖</b></i></tg-emoji> Качаем ZCode по ссылке и заходим под новым логином.<br/><br/><tg-emoji emoji-id="5447358977736202700"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E296AB.png')"><b>▫️</b></i></tg-emoji> Как обдурить систему (папа плохого не посоветует):<br/>Наделали кучу этих... твинков, прости господи. На каждого по 100 лямов дают. Сидишь, клепаешь ферму, прям как я карбюратор на своем драконе настраиваю методично и не спеша. <br/><br/><tg-emoji emoji-id="5233654934234222961"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29E96.png')"><b>➖</b></i></tg-emoji> Сама моделька GLM-5.3, я вам скажу, добротная. Память у неё долгая, не то что у меня. Длинный контекст держит крепко&#33; А 100 миллионов это вам не семечки на лавочке лузгать, это нормальный такой объем для сурьезной работы.<br/><br/><tg-emoji emoji-id="5348235470461483629"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29AA1.png')"><b>⚡️</b></i></tg-emoji> Стукните там по экрану, реакцию поставьте, если папа вам годную вещь принес. А то спина совсем затекла.</div></div><div class="media_not_supported_cont"><div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">Please open Telegram to view this post</div>
+    <a href="https://t.me/HarnessLLM/2811" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+  </div>
+</div></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">15</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2811"><time datetime="2026-08-16T18:04:21+00:00" class="time">18:04</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-11 js-widget_message" data-post="HarnessLLM/2812" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxMiwidCI6MTc4NzA3NDI1MCwiaCI6ImM4YzU4MzNjODliYTBjZjE2MSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/gov108"><span dir="auto">Govard | AI Dev</span></a></div>
+
+<div class="tgme_widget_message_text js-message_text" dir="auto"><a href="https://www.alibabacloud.com/en/campaign/qwen-ai-landing-page" target="_blank" rel="noopener">https://www.alibabacloud.com/en/campaign/qwen-ai-landing-page</a></div><a class="tgme_widget_message_link_preview" href="https://www.alibabacloud.com/en/campaign/qwen-ai-landing-page">
+  
+  <div class="link_preview_site_name accent_color" dir="auto">Alibabacloud</div>
+  <i class="link_preview_image" style="background-image:url('https://cdn4.telesco.pe/file/HuT6mwSkH3fa4d-j7Jgrgfk9JANagagWEa8bthHDVt8P6UlAShUZqpvKrZPrHNbgrukgIL-f64luWLz862evbMWJjv9yArUusOj5YkoNzNPi-EMHm3TSETjMz9F-3CkyE1uJI4jnK-2lhoN8-1VtGL-91RTPVqgUCXmZSa8o20rrwDfc-LQ9Fm-oRQtsGBTk4S0rKDGVw2WZF1FjFvjRgTpogHI7WNGg3Sne7bTs56EJK6PCsh53uMgNUClRubTZQOvA2WWnSHJki81ZC2lZQifzdvP-N0GqVOS27cl-MVSyrpf2w0Gi0gTpmcXwyGRQNA9bF5sAHet0ujn6HzzWzQ.jpg');padding-top:52.5%"></i>
+  <div class="link_preview_title" dir="auto">Build AI Agents Faster with Qwen &amp; Top Models | Model Studio</div>
+  <div class="link_preview_description" dir="auto">Discover the all-in-one AI platform for the Agentic Era. Create intelligent agents with Qwen and top models. Claim your 40% discount today&#33;</div>
+</a>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">16</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2812"><time datetime="2026-08-16T18:24:58+00:00" class="time">18:24</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-11 js-widget_message" data-post="HarnessLLM/2813" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxMywidCI6MTc4NzA3NDI1MCwiaCI6IjNmMjdjNWM4YjFkMTZiZDJmZSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/gov108"><span dir="auto">Govard | AI Dev</span></a></div>
+
+<div class="tgme_widget_message_text js-message_text" dir="auto"><a href="https://www.byteplus.com/en/activity/codingplan" target="_blank" rel="noopener">https://www.byteplus.com/en/activity/codingplan</a></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">16</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2813"><time datetime="2026-08-16T18:24:58+00:00" class="time">18:24</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-3 js-widget_message" data-post="HarnessLLM/2814" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxNCwidCI6MTc4NzA3NDI1MCwiaCI6Ijg2NGIxZTRkMDExNTMyMDlkMiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/shneural/1279"><span dir="auto">sh | ИИ</span></a></div>
+
+<div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">Please open Telegram to view this post</div>
+    <a href="https://t.me/HarnessLLM/2814" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+  </div>
+</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">17</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2814"><time datetime="2026-08-16T20:27:01+00:00" class="time">20:27</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2815" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxNSwidCI6MTc4NzA3NDI1MCwiaCI6IjMwMTM2ZWI5NWNhYTk4YjZiMyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/ozerov_maxim"><span dir="auto">Maxim Ozerov</span></a></div>
+
+<div class="tgme_widget_message_text js-message_text" dir="auto"><a href="https://www.tokenrouter.com/models/" target="_blank" rel="noopener">https://www.tokenrouter.com/models/</a><br/><br/>Временно бесплатный qwen 3.8 max. Карту не требует, сам там тестил кими к3 недавно, когда была фришной. Но может быть плохая скорость</div><a class="tgme_widget_message_link_preview" href="https://www.tokenrouter.com/models/">
+  
+  <div class="link_preview_site_name accent_color" dir="auto">TokenRouter</div>
+  
+  <div class="link_preview_title" dir="auto">Models | TokenRouter</div>
+  <div class="link_preview_description" dir="auto">Browse and compare available AI models on TokenRouter - OpenAI, Claude, Gemini, Llama, Mistral, and more.</div>
+</a>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29DA4.png')"><b>❤</b></i>1</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">16</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">iska dev</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2815"><time datetime="2026-08-16T20:28:03+00:00" class="time">20:28</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="HarnessLLM/2816" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxNiwidCI6MTc4NzA3NDI1MCwiaCI6ImM1Zjk1MmNjYmMwYmZiYzFhMyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/TVS_TEAM/4606"><span dir="auto">ТЕМКА В СХЕМКЕ</span></a></div>
+
+<a class="tgme_widget_message_photo_wrap 5192894363615303587 1209064937_460003235" href="https://t.me/HarnessLLM/2816" style="width:640px;background-image:url('https://cdn4.telesco.pe/file/lisohWiB3VsAnovoXP2C2P6G-OUg_t3hi8NiXFkBYHH6u6A-yBmuNMxTHA09q31Qfn3eoLcl-gzHwAehkUGqMq9H5-e9-ZA3SlwUpq4Uby6Fr6Otd66IshXasFboQnFLanzqY0uPe8stkG8sW3v1mx7Dz2xWVQ68_LLEzCmqh9CObveNZP3qdruiuDMSzSHFvC10uGddLviUi2Jfw-87AIR9n9G8zoXxFar784UaNe8GnJ91RdlyV8CxRQhKB9TvMONFpF8VvxwRLLONnZ5aiPb1SyBZzxFa05p8dgLmleLj2bT4OuNP0t3wcVRf-m2aoFW27AB3xn-bFrYMI5JGtw.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:125%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Экосистема с подтвержденным дропом </b><br/><br/>Речь пойдет о <a href="https://x.com/BeldexCoin" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">Beldex</a> - это экосистема, которая пытается сделать приватными не только криптотранзакции, но и общение, браузинг и использование Web3<br/><br/>В проект <a href="https://cryptorank.io/ru/ico/beldex#funding-rounds" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">занесли</a> &#036;28 млн такие фонды как: DWF Labs, Enflux и не только<br/><br/>Еще в конце июля у проекта запущена Loyalty Program  в ходе которой можно выполнять задания и получать поинты, которые будут конвертированы в дроп (у проекта уже есть свой токен, что торгуется на биржах)<br/><br/>Что нужно для этого?<br/><br/>1. Открываем сайт - <a href="https://quest.beldex.io/loyalty?referral_code=TVSTEAM" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">ТЫК</a><br/><br/>2. Коннектим кошелек и соцсети<br/><br/>3. Выполняем задания с подписками<br/><br/>4. Выполняем дейлики с постингом<br/><br/>Людей мало и вряд ли их сильно прибавится, а значит конкуренции минимум и оно явно стоит того, учитывая, что вложений не требуется</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">15</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">i</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2816"><time datetime="2026-08-16T20:29:14+00:00" class="time">20:29</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap user-color-3 js-widget_message" data-post="HarnessLLM/2817" data-view="eyJjIjotMzcwNjM4MzcxOSwicCI6MjgxNywidCI6MTc4NzA3NDI1MCwiaCI6IjJiNzg4MmQ5MTBlMGI2ZDY0MSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/HarnessLLM"><i class="tgme_widget_message_user_photo bgcolor3" data-content="П"><img src="https://cdn4.telesco.pe/file/ELolmTlU71W_dc7zKNXk08wjr13SeNBQiCd2FbQSGTw-T_2IUVRs4ZSROvcqBMTgzDu5FWmXQedhhUgK2G8i1nUMT1F1ZeGj_CljTU6TUox0EXrSDu0zpD1i8kf6fMXbizBtLXUauXtEpGoiYqNE8iIYtH8NGslSJBwvdMncsm73OZIbSJmF-O-l2crMAMbxNmaelfT3WuyaSc3CRE0heACQ8SYAzvazyQf34ATzNWyFO5_ikQNKAP9ml4k-hP3RFah9yNcLkOAyR4KY7Czt9Cpn9cTabh8J-tx-sxRsNHN3xYLOiCf1n_JNis--_kg-rHt9-kBq4p7HMR5M7g8l3w.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/HarnessLLM"><span dir="auto">Просто Harness</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<a class="tgme_widget_message_forwarded_from_name" href="https://t.me/notboring_tech/4315"><span dir="auto">Not Boring Tech</span></a></div>
+
+<a class="tgme_widget_message_video_player js-message_video_player" href="https://t.me/HarnessLLM/2817"><i class="tgme_widget_message_video_thumb" style="background-image:url('https://cdn1.telesco.pe/file/mjvZkgFc5Hg8mjFh_OltM_OxcUbByznkJ22vtE0RbqoBn2tywGHJ13FS6EXynO-Bjhxnuj5VbRec1-CTq-920nKvrlwXZVLEK20qRvKnl4I9AbYoMMTfsAz11mbeMwq_88TZatpyu5FlewgIW8o4njAs1pLjT3efbblVALEKQIIcRvo7L3SlBXdkjpSaBbai9VNnBK396gMEBj9BGfX7pWSzOL5rNeb4AklymCcJIws5TN0jaKyfsvAoJy3J2RrLJu9RwE_1UrFDsrWSMmGx6ZqYkG6cg11PlJTOP5OG6ws2w1XeXRN7Un8KIC-Qgy46lI6v244UIzP9igXfjzCkww')"></i>
+
+<div class="tgme_widget_message_video_wrap" style="width:848px;padding-top:56.132075471698%">
+  <video src="https://cdn1.telesco.pe/file/98ebe8b72c.mp4?token=MnHMEN5DzRa0pGWEdwxYcZvscDB4SRQkkIT1oI0vQaopSwZv1J4QDWOaZx2Vic70G01BF5VC0yQj3Ml_0s3Cmt3yTJEoLyLO4igFLnjPysbxlpaL0-XlmLsU5_UXNNWZrBkBaM5XUCH6Gx9i8xATCGfJa7V4TWKg6s6OEFFJsEBF7nChPoStrTeS6T2KtDM6ENPnvYC2h66q04zM8fVYzK02FjpfwjGf8nkwZCCIfna1xVUu4AKBaMncZ-VSEU-rK8-PYNcdSwO5UvGOpOQt8TnNLbwdenwfsGD0qHuuyeFjEAlft8HrM6LsJgLUm2TyeWGKVW5NdLH2Oa1v1dliZQ" class="tgme_widget_message_video js-message_video" width="100%" height="100%"></video>
+</div>
+<div class="message_video_play js-message_video_play"></div>
+<time class="message_video_duration js-message_video_duration">0:34</time>
+<div class="message_media_not_supported_wrap">
+  <div class="message_media_not_supported">
+    <div class="message_media_not_supported_label">This media is not supported in your browser</div>
+    <span class="message_media_view_in_telegram">VIEW IN TELEGRAM</span>
+  </div>
+</div></a><div class="tgme_widget_message_text js-message_text" dir="auto"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F8EA8.png')"><b>🎨</b></i> Figma запустила генератор скиллов для своего встроенного ИИ-агента — теперь можно создавать навыки, публиковать их в сообществе и использовать в работе.  <br/><br/>Собрал 10 самых полезных скиллов:<br/><br/>→ <a href="https://www.figma.com/community/skill/61238/better-interface" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">better-interface</a><br/>→ <a href="https://www.figma.com/community/skill/65434/superfuture-design-review" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">superfuture-design-review</a><br/>→ <a href="https://www.figma.com/community/skill/67998/component-handoff" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">component-handoff</a><br/>→ <a href="https://www.figma.com/community/skill/72495/desktop-to-mobile" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">desktop-to-mobile</a><br/>→ <a href="https://www.figma.com/community/skill/71321/create-anatomy" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">create-anatomy</a><br/>→ <a href="https://www.figma.com/community/skill/68151/find-animation-opportunities" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">find-animation-opportunities</a><br/>→ <a href="https://www.figma.com/community/skill/70410/spacing-audit" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">spacing-audit</a><br/>→ <a href="https://www.figma.com/community/skill/64048/balise-ux-writing" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">balise-ux-writing</a><br/>→ <a href="https://www.figma.com/community/skill/61009/analyze-components" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">analyze-components</a><br/>→ <a href="https://www.figma.com/community/skill/65614/design-system-gen" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">design-system-gen</a><br/><br/>Теперь можно создавать свои повторно используемые промпты, воркфлоу и команды, не выходя из Figma.<br/><br/>Полная база всех скиллов для Figma Agent — <a href="https://www.figma.com/community/ai-skills?resource_type=skills" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">тут</a>.<br/><br/><a href="https://t.me/notboring_tech" target="_blank">@notboring_tech</a></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">19</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><span class="tgme_widget_message_from_author" dir="auto">i</span>,&nbsp;<a class="tgme_widget_message_date" href="https://t.me/HarnessLLM/2817"><time datetime="2026-08-16T20:29:23+00:00" class="time">20:29</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_centered js-messages_more_wrap"><a href="/s/HarnessLLM?after=2817" class="tme_messages_more js-messages_more" data-after="2817"></a></div>
+    </section>
+  </div>
+</main>
+    <script src="//telegram.org/js/jquery.min.js"></script>
+    <script src="//telegram.org/js/jquery-ui.min.js"></script>
+    <script src="//telegram.org/js/tgwallpaper.min.js?3"></script>
+<script src="//telegram.org/js/tgsticker.js?32"></script>
+
+    <script src="//telegram.org/js/widget-frame.js?68"></script>
+    <script src="//telegram.org/js/telegram-web.js?14"></script>
+    <script>TWeb.init();
+</script>
+    
+  </body>
+</html>
+<!-- page generated in 483.91ms -->
