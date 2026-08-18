@@ -14,6 +14,7 @@ The tool returns plain text the model reads; it never parses HTML for the model.
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import os
@@ -41,11 +42,15 @@ def _strip(text: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
 
 
+def _fetch(url: str, timeout: int = 20) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": _UA})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", "ignore")
+
+
 def _duckduckgo(query: str, max_results: int) -> list[tuple[str, str, str]]:
     url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query)
-    req = urllib.request.Request(url, headers={"User-Agent": _UA})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        page = resp.read().decode("utf-8", "ignore")
+    page = _fetch(url)
     links = re.findall(r'result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.DOTALL)
     snips = re.findall(r'result__snippet"[^>]*>(.*?)</a>', page, re.DOTALL)
     out = []
@@ -58,27 +63,59 @@ def _duckduckgo(query: str, max_results: int) -> list[tuple[str, str, str]]:
     return out
 
 
+def _bing(query: str, max_results: int) -> list[tuple[str, str, str]]:
+    """No-key fallback that actually works from RU networks (Bing serves a
+    result page to plain urllib, DDG does not). Bing wraps URLs in /ck/a?a=1&u=
+    <base64> — decode it so the model gets the real link."""
+    url = "https://www.bing.com/search?q=" + urllib.parse.quote(query) + "&setlang=ru"
+    page = _fetch(url)
+    out = []
+    for href, title in re.findall(r'<h2[^>]*><a[^>]*href="([^"]+)"[^>]*>(.*?)</a></h2>',
+                                  page, re.DOTALL)[:max_results]:
+        target = urllib.parse.unquote(html.unescape(href))
+        m = re.search(r"u=a1([A-Za-z0-9+/=]+)", target)
+        if m:
+            try:
+                b64 = m.group(1)
+                target = base64.b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-8", "ignore")
+            except Exception:
+                pass
+        # a snippet directly under the h2 title
+        after = page[page.find(href, page.find(title)):] if title else ""
+        snip = ""
+        m2 = re.search(r'<p[^>]*>(.*?)</p>', after, re.DOTALL)
+        if m2:
+            snip = _strip(m2.group(1))
+        out.append((_strip(title), snip[:400], target))
+    return out
+
+
 def make_tool() -> Tool:
     def search_web(query: str, max_results: int = 5) -> str:
         key = os.getenv("TAVILY_API_KEY") or os.getenv("WAKU_SEARCH_API_KEY")
-        try:
-            results = _tavily(query, key, max_results) if key else _duckduckgo(query, max_results)
-        except Exception as exc:
-            results = None if key else []  # DDG blocked → fall through to the hint below
-            if key:
-                return f"Web search failed ({exc}). Answer from what you know, or ask the user."
-        if not results:
-            if not key:
-                return ("No results — DuckDuckGo's free endpoint often blocks automated "
-                        "requests. For reliable search set a free TAVILY_API_KEY in .env "
-                        "(https://tavily.com); see .env.example. Meanwhile, tell the user "
-                        "you couldn't search and ask them to add the key.")
-            return "No results found. Try a more specific query."
-        engine = "Tavily" if key else "DuckDuckGo"
-        lines = [f"Web results for '{query}' (via {engine}):"]
-        for i, (title, snippet, link) in enumerate(results, 1):
-            lines.append(f"{i}. {title}\n   {snippet}\n   {link}")
-        return "\n".join(lines)
+        engines = []
+        if key:
+            engines.append(("Tavily", lambda: _tavily(query, key, max_results)))
+        engines.append(("Bing", lambda: _bing(query, max_results)))
+        engines.append(("DuckDuckGo", lambda: _duckduckgo(query, max_results)))
+        errors = []
+        for name, fn in engines:
+            try:
+                results = fn()
+            except Exception as exc:
+                errors.append(f"{name}: {exc}")
+                continue
+            if results:
+                lines = [f"Web results for '{query}' (via {name}):"]
+                for i, (title, snippet, link) in enumerate(results[:max_results], 1):
+                    lines.append(f"{i}. {title}\n   {snippet}\n   {link}")
+                return "\n".join(lines)
+        # Every backend failed — tell the truth briefly, but never tell the
+        # model to give up and stop working: it can still answer from
+        # knowledge or use web_fetch on a site it already knows.
+        detail = "; ".join(errors)[:200]
+        return (f"Web search failed (all backends: {detail or 'no results'}). "
+                "Answer from what you know or fetch known sites with web_fetch.")
 
     return Tool(
         name="search_web",
