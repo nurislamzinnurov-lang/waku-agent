@@ -206,3 +206,44 @@ def test_double_close_is_safe():
     conn = connect()
     conn.close()
     conn.close()  # idempotent
+
+
+
+# ── (f) two consumers each get the full stream ───────────────────────────────
+
+def test_two_consumers_each_receive_the_full_stream():
+    """Fanout: every open connection keeps its OWN cursor, so two concurrent
+    consumers must each see the entire stream — the ring is broadcast, not
+    split between readers."""
+    for i in range(4):
+        push("token", idx=i)
+    a, b = connect(), connect()
+
+    assert [e["idx"] for e in a.tick(timeout=0.3)] == [0, 1, 2, 3]
+    assert [e["idx"] for e in b.tick(timeout=0.3)] == [0, 1, 2, 3]
+
+    # the next push lands on the hot path (want == 1) for BOTH cursors,
+    # and each connection gets exactly the one new event
+    push("token", idx=4)
+    ev_a, ev_b = a.tick(timeout=0.3), b.tick(timeout=0.3)
+    assert len(ev_a) == 1 and ev_a[0]["idx"] == 4
+    assert len(ev_b) == 1 and ev_b[0]["idx"] == 4
+
+
+# ── (g) timeout=0 is a non-blocking poll ─────────────────────────────────────
+
+def test_tick_with_zero_timeout_is_a_non_blocking_poll():
+    """timeout=0 must behave as a poll: pending events come back at once, and
+    an empty stream returns () immediately instead of blocking for a notify."""
+    conn = connect()
+
+    t0 = time.monotonic()
+    assert conn.tick(timeout=0) == ()          # nothing buffered yet
+    assert time.monotonic() - t0 < 0.1         # returned without waiting
+
+    push("token", text="ready")
+    t0 = time.monotonic()
+    events = conn.tick(timeout=0)
+    elapsed = time.monotonic() - t0
+    assert [e["text"] for e in events] == ["ready"]
+    assert elapsed < 0.1                       # hot path: no waiting

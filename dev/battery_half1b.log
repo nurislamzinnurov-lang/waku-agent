@@ -1,0 +1,227 @@
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.1.1, pluggy-1.6.0 -- C:\Program Files\Python311\python.exe
+rootdir: C:\Users\1-PC\Desktop\ИИ\waku-agent
+configfile: pyproject.toml
+plugins: anyio-4.12.1, langsmith-0.9.0
+collecting ... collected 84 items
+
+evals/deterministic/test_experimental_toggle.py::test_settings_exposes_the_flag_so_the_ui_can_render_a_toggle PASSED [  1%]
+evals/deterministic/test_experimental_toggle.py::test_turning_it_off_is_not_swallowed PASSED [  2%]
+evals/deterministic/test_experimental_toggle.py::test_an_explicit_setting_beats_the_global_env_switch PASSED [  3%]
+evals/deterministic/test_experimental_toggle.py::test_env_var_is_what_load_settings_reads PASSED [  4%]
+evals/deterministic/test_flow.py::test_full_lifecycle PASSED             [  5%]
+evals/deterministic/test_flow.py::test_begin_picks_up_the_next_stage_after_end PASSED [  7%]
+evals/deterministic/test_flow.py::test_bad_json_is_a_helpful_error PASSED [  8%]
+evals/deterministic/test_flow.py::test_closing_the_wrong_stage_is_rejected PASSED [  9%]
+evals/deterministic/test_flow.py::test_resume_after_interrupt PASSED     [ 10%]
+evals/deterministic/test_flow.py::test_unknown_flow_and_no_runs_are_visible_errors PASSED [ 11%]
+evals/deterministic/test_gcal_oauth.py::test_missing_credentials_json_reports_honest_failure PASSED [ 13%]
+evals/deterministic/test_gcal_oauth.py::test_oauth_flow_runs_and_caches_token PASSED [ 14%]
+evals/deterministic/test_gcal_oauth.py::test_valid_cached_token_is_reused_without_reauth PASSED [ 15%]
+evals/deterministic/test_gcal_oauth.py::test_expired_token_is_refreshed PASSED [ 16%]
+evals/deterministic/test_google_calendar.py::test_google_calendar_settings_are_opt_in PASSED [ 17%]
+evals/deterministic/test_google_calendar.py::test_google_insert_uses_bounded_transport_and_suppresses_invites PASSED [ 19%]
+evals/deterministic/test_google_calendar.py::test_google_api_error_is_reported_without_raising PASSED [ 20%]
+evals/deterministic/test_google_calendar.py::test_missing_google_extra_is_an_honest_partial_failure PASSED [ 21%]
+evals/deterministic/test_google_calendar.py::test_google_failure_keeps_local_event_and_reports_partial_success PASSED [ 22%]
+evals/deterministic/test_google_calendar.py::test_default_mock_never_calls_google_and_schema_is_unchanged PASSED [ 23%]
+evals/deterministic/test_google_calendar.py::test_eval_factory_disables_google_even_when_environment_enables_it PASSED [ 25%]
+evals/deterministic/test_gui_backend.py::test_push_appends_tagged_event PASSED [ 26%]
+evals/deterministic/test_gui_backend.py::test_connection_receives_events_in_order PASSED [ 27%]
+evals/deterministic/test_gui_backend.py::test_new_connection_catches_up_from_the_oldest_buffered_event PASSED [ 28%]
+evals/deterministic/test_gui_backend.py::test_closed_connection_stops_receiving PASSED [ 29%]
+evals/deterministic/test_gui_backend.py::test_ring_drops_oldest_past_capacity PASSED [ 30%]
+evals/deterministic/test_gui_backend.py::test_health_payload_reports_db_and_key PASSED [ 32%]
+evals/deterministic/test_gui_backend.py::test_health_payload_survives_a_broken_db PASSED [ 33%]
+evals/deterministic/test_gui_backend.py::test_watchdog_kills_a_silent_turn PASSED [ 34%]
+evals/deterministic/test_gui_backend.py::test_watchdog_stays_quiet_while_events_flow PASSED [ 35%]
+evals/deterministic/test_gui_backend.py::test_silence_timeout_is_clamped_and_overridable PASSED [ 36%]
+evals/deterministic/test_gui_backend.py::test_stop_hard_stops_a_turn_stuck_before_any_event PASSED [ 38%]
+evals/deterministic/test_gui_backend.py::test_new_turn_after_hard_stop_stays_own_busy_state PASSED [ 39%]
+evals/deterministic/test_gui_backend.py::test_sessions_payload_carries_last_at PASSED [ 40%]
+evals/deterministic/test_gui_backend.py::test_ask_route_lives_in_get_and_post PASSED [ 41%]
+evals/deterministic/test_gui_backend.py::test_ask_payload_round_trip PASSED [ 42%]
+evals/deterministic/test_history_window.py::test_prompt_history_is_windowed PASSED [ 44%]
+evals/deterministic/test_history_window.py::test_default_window_is_generous_but_finite PASSED [ 45%]
+evals/deterministic/test_history_window.py::test_switch_loads_only_window_tail PASSED [ 46%]
+evals/deterministic/test_journal.py::test_journal_appends_and_reads_tail PASSED [ 47%]
+evals/deterministic/test_journal.py::test_journal_survives_restart PASSED [ 48%]
+evals/deterministic/test_journal.py::test_build_system_injects_goal_and_journal PASSED [ 50%]
+evals/deterministic/test_journal.py::test_goal_comes_from_chat_log_not_working_memory PASSED [ 51%]
+evals/deterministic/test_journal.py::test_respond_writes_journal_for_each_tool PASSED [ 52%]
+evals/deterministic/test_journal.py::test_first_user_message_returns_goal PASSED [ 53%]
+evals/deterministic/test_judge.py::test_parses_score_and_reason PASSED   [ 54%]
+evals/deterministic/test_judge.py::test_score_is_clamped_0_10 PASSED     [ 55%]
+evals/deterministic/test_judge.py::test_extracts_json_from_surrounding_prose PASSED [ 57%]
+evals/deterministic/test_judge.py::test_empty_reply_is_not_judged PASSED [ 58%]
+evals/deterministic/test_judge.py::test_bad_json_degrades_to_none PASSED [ 59%]
+evals/deterministic/test_loop_resilience.py::test_truncated_empty_reply_continues_not_dies PASSED [ 60%]
+evals/deterministic/test_loop_resilience.py::test_stream_hiccup_falls_back_to_plain_call PASSED [ 61%]
+evals/deterministic/test_loop_resilience.py::test_dead_provider_reports_reply_not_exception PASSED [ 63%]
+evals/deterministic/test_loop_resilience.py::test_midloop_failure_retries_once PASSED [ 64%]
+evals/deterministic/test_loop_resilience.py::test_same_tool_three_times_in_a_row_stops_turn PASSED [ 65%]
+evals/deterministic/test_loop_resilience.py::test_one_repeat_is_allowed_and_continues PASSED [ 66%]
+evals/deterministic/test_loop_resilience.py::test_long_tool_emits_heartbeats_keeping_the_turn_alive PASSED [ 67%]
+evals/deterministic/test_loop_resilience.py::test_cancel_kills_a_running_command PASSED [ 69%]
+evals/deterministic/test_loop_resilience.py::test_stop_event_aborts_even_before_the_first_call PASSED [ 70%]
+evals/deterministic/test_loop_resilience.py::test_stop_event_aborts_between_tool_steps PASSED [ 71%]
+evals/deterministic/test_loop_resilience.py::test_transient_error_is_retried_with_backoff PASSED [ 72%]
+evals/deterministic/test_loop_resilience.py::test_backoff_retry_respects_stop_event PASSED [ 73%]
+evals/deterministic/test_loop_resilience.py::test_permanent_error_is_not_retried PASSED [ 75%]
+evals/deterministic/test_loop_resilience.py::test_compact_distills_old_turns_when_context_overflow PASSED [ 76%]
+evals/deterministic/test_loop_resilience.py::test_compact_uses_cheap_model_not_flagship PASSED [ 77%]
+evals/deterministic/test_models.py::test_xai_grok_provider_uses_expected_key_endpoint_and_models PASSED [ 78%]
+evals/deterministic/test_models.py::test_openai_default_is_tool_capable PASSED [ 79%]
+evals/deterministic/test_models.py::test_gemini_thought_signature_round_trips PASSED [ 80%]
+evals/deterministic/test_models.py::test_deepseek_provider_uses_expected_key_endpoint_and_models PASSED [ 82%]
+evals/deterministic/test_models.py::test_minimax_provider_uses_expected_key_endpoint_and_models PASSED [ 83%]
+evals/deterministic/test_notion_episodes.py::test_add_creates_page_with_correct_properties PASSED [ 84%]
+evals/deterministic/test_notion_episodes.py::test_recent_returns_latest_episodes_sorted_by_happened_at PASSED [ 85%]
+evals/deterministic/test_notion_episodes.py::test_search_filters_by_keyword_and_returns_matching_episodes PASSED [ 86%]
+evals/deterministic/test_notion_episodes.py::test_search_falls_back_to_recent_when_query_has_no_keywords PASSED [ 88%]
+evals/deterministic/test_notion_episodes.py::test_search_does_not_match_substrings PASSED [ 89%]
+evals/deterministic/test_notion_episodes.py::test_list_returns_correct_dict_shape_and_limit PASSED [ 90%]
+evals/deterministic/test_notion_episodes.py::test_delete_archives_page PASSED [ 91%]
+evals/deterministic/test_notion_episodes.py::test_constructor_requires_token_and_database_id PASSED [ 92%]
+evals/deterministic/test_notion_episodes.py::test_constructor_accepts_a_copied_database_link PASSED [ 94%]
+evals/deterministic/test_notion_episodes.py::test_normalize_database_id_uses_path_not_view_id PASSED [ 95%]
+evals/deterministic/test_notion_episodes.py::test_module_imports_without_notion_client_installed PASSED [ 96%]
+evals/deterministic/test_parallel_chats.py::test_three_parallel_chats_keep_their_own_answers PASSED [ 97%]
+evals/deterministic/test_parallel_chats.py::test_parallel_chats_reload_correct_history PASSED [ 98%]
+evals/deterministic/test_parallel_chats.py::test_stop_closes_a_stuck_stream_immediately PASSED [100%]
+
+============================== warnings summary ===============================
+evals/deterministic/test_history_window.py::test_prompt_history_is_windowed
+  C:\Users\1-PC\AppData\Roaming\Python\Python311\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-60 (_heavy)
+  
+  Traceback (most recent call last):
+    File "C:\Program Files\Python311\Lib\threading.py", line 1045, in _bootstrap_inner
+      self.run()
+    File "C:\Program Files\Python311\Lib\threading.py", line 982, in run
+      self._target(*self._args, **self._kwargs)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\app.py", line 257, in _heavy
+      self.memory.maybe_consolidate(notify=notify)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\__init__.py", line 195, in maybe_consolidate
+      new_facts = consolidation.consolidate_if_due(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\consolidation.py", line 53, in consolidate_if_due
+      rows = conn.execute(
+             ^^^^^^^^^^^^^
+  sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 3044 and this is thread id 9416.
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+evals/deterministic/test_history_window.py::test_prompt_history_is_windowed
+  C:\Users\1-PC\AppData\Roaming\Python\Python311\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-59 (_heavy)
+  
+  Traceback (most recent call last):
+    File "C:\Program Files\Python311\Lib\threading.py", line 1045, in _bootstrap_inner
+      self.run()
+    File "C:\Program Files\Python311\Lib\threading.py", line 982, in run
+      self._target(*self._args, **self._kwargs)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\app.py", line 257, in _heavy
+      self.memory.maybe_consolidate(notify=notify)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\__init__.py", line 195, in maybe_consolidate
+      new_facts = consolidation.consolidate_if_due(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\consolidation.py", line 53, in consolidate_if_due
+      rows = conn.execute(
+             ^^^^^^^^^^^^^
+  sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 3044 and this is thread id 16412.
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+evals/deterministic/test_history_window.py::test_prompt_history_is_windowed
+  C:\Users\1-PC\AppData\Roaming\Python\Python311\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-58 (_heavy)
+  
+  Traceback (most recent call last):
+    File "C:\Program Files\Python311\Lib\threading.py", line 1045, in _bootstrap_inner
+      self.run()
+    File "C:\Program Files\Python311\Lib\threading.py", line 982, in run
+      self._target(*self._args, **self._kwargs)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\app.py", line 257, in _heavy
+      self.memory.maybe_consolidate(notify=notify)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\__init__.py", line 195, in maybe_consolidate
+      new_facts = consolidation.consolidate_if_due(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\consolidation.py", line 53, in consolidate_if_due
+      rows = conn.execute(
+             ^^^^^^^^^^^^^
+  sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 3044 and this is thread id 2848.
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+evals/deterministic/test_history_window.py::test_prompt_history_is_windowed
+  C:\Users\1-PC\AppData\Roaming\Python\Python311\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-57 (_heavy)
+  
+  Traceback (most recent call last):
+    File "C:\Program Files\Python311\Lib\threading.py", line 1045, in _bootstrap_inner
+      self.run()
+    File "C:\Program Files\Python311\Lib\threading.py", line 982, in run
+      self._target(*self._args, **self._kwargs)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\app.py", line 257, in _heavy
+      self.memory.maybe_consolidate(notify=notify)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\__init__.py", line 195, in maybe_consolidate
+      new_facts = consolidation.consolidate_if_due(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\consolidation.py", line 53, in consolidate_if_due
+      rows = conn.execute(
+             ^^^^^^^^^^^^^
+  sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 3044 and this is thread id 2976.
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+evals/deterministic/test_history_window.py::test_prompt_history_is_windowed
+  C:\Users\1-PC\AppData\Roaming\Python\Python311\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-61 (_heavy)
+  
+  Traceback (most recent call last):
+    File "C:\Program Files\Python311\Lib\threading.py", line 1045, in _bootstrap_inner
+      self.run()
+    File "C:\Program Files\Python311\Lib\threading.py", line 982, in run
+      self._target(*self._args, **self._kwargs)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\app.py", line 257, in _heavy
+      self.memory.maybe_consolidate(notify=notify)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\__init__.py", line 195, in maybe_consolidate
+      new_facts = consolidation.consolidate_if_due(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\consolidation.py", line 53, in consolidate_if_due
+      rows = conn.execute(
+             ^^^^^^^^^^^^^
+  sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 3044 and this is thread id 8452.
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+evals/deterministic/test_journal.py::test_respond_writes_journal_for_each_tool
+  C:\Users\1-PC\AppData\Roaming\Python\Python311\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-63 (_heavy)
+  
+  Traceback (most recent call last):
+    File "C:\Program Files\Python311\Lib\threading.py", line 1045, in _bootstrap_inner
+      self.run()
+    File "C:\Program Files\Python311\Lib\threading.py", line 982, in run
+      self._target(*self._args, **self._kwargs)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\app.py", line 257, in _heavy
+      self.memory.maybe_consolidate(notify=notify)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\__init__.py", line 195, in maybe_consolidate
+      new_facts = consolidation.consolidate_if_due(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\consolidation.py", line 53, in consolidate_if_due
+      rows = conn.execute(
+             ^^^^^^^^^^^^^
+  sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 3044 and this is thread id 5280.
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 84 passed, 6 warnings in 25.79s =======================

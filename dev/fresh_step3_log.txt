@@ -1,0 +1,7 @@
+scraping reels of 165 fresh accounts
+30/165: reels so far 334
+60/165: reels so far 604
+90/165: reels so far 905
+120/165: reels so far 1218
+150/165: reels so far 1534
+DONE: 165 accounts, 165 with reels, 1724 reels total

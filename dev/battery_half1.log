@@ -1,0 +1,121 @@
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.1.1, pluggy-1.6.0 -- C:\Program Files\Python311\python.exe
+rootdir: C:\Users\1-PC\Desktop\ИИ\waku-agent
+configfile: pyproject.toml
+plugins: anyio-4.12.1, langsmith-0.9.0
+collecting ... collected 88 items
+
+evals/deterministic/test_all_history.py::test_all_history_returns_every_thread PASSED [  1%]
+evals/deterministic/test_all_history.py::test_single_thread_history_is_scoped PASSED [  2%]
+evals/deterministic/test_all_history.py::test_thread_history_includes_meta PASSED [  3%]
+evals/deterministic/test_apple_calendar.py::test_date_sets_day_first_to_avoid_overflow PASSED [  4%]
+evals/deterministic/test_apple_calendar.py::test_sync_escapes_quotes_and_backslashes PASSED [  5%]
+evals/deterministic/test_apple_calendar.py::test_create_event_handles_empty_call_gracefully PASSED [  6%]
+evals/deterministic/test_apple_tools.py::test_no_script_uses_a_whose_filter PASSED [  7%]
+evals/deterministic/test_apple_tools.py::test_every_osascript_call_is_bounded PASSED [  9%]
+evals/deterministic/test_apple_tools.py::test_failures_are_fast_enough_to_be_useful PASSED [ 10%]
+evals/deterministic/test_apple_tools.py::test_a_timeout_explains_itself SKIPPED [ 11%]
+evals/deterministic/test_apple_tools.py::test_calendar_refuses_rather_than_enumerating_everything SKIPPED [ 12%]
+evals/deterministic/test_apple_tools.py::test_applescript_dates_parse_into_real_datetimes PASSED [ 13%]
+evals/deterministic/test_apple_tools.py::test_every_registered_tool_reports_failure_as_text PASSED [ 14%]
+evals/deterministic/test_browser_agent.py::test_rebuild_keeps_the_conversation PASSED [ 15%]
+evals/deterministic/test_browser_agent.py::test_rebuild_without_a_prior_agent_still_gets_a_dated_session PASSED [ 17%]
+evals/deterministic/test_browser_agent.py::test_a_failed_rebuild_keeps_the_working_agent PASSED [ 18%]
+evals/deterministic/test_cli_memory.py::test_memory_snapshot_reads_seeded_home PASSED [ 19%]
+evals/deterministic/test_cli_memory.py::test_memory_snapshot_handles_empty_home PASSED [ 20%]
+evals/deterministic/test_cli_memory.py::test_memory_snapshot_caps_facts_at_eight PASSED [ 21%]
+evals/deterministic/test_coding_eval.py::test_verify_pass_is_the_verdict PASSED [ 22%]
+evals/deterministic/test_coding_eval.py::test_verify_fail_when_code_is_wrong PASSED [ 23%]
+evals/deterministic/test_coding_eval.py::test_missing_key_is_reported PASSED [ 25%]
+evals/deterministic/test_coding_eval.py::test_unmapped_provider_is_reported PASSED [ 26%]
+evals/deterministic/test_coding_eval.py::test_every_pinned_provider_maps_to_a_pi_provider PASSED [ 27%]
+evals/deterministic/test_coding_eval.py::test_coding_cases_load_and_have_verify PASSED [ 28%]
+evals/deterministic/test_coding_eval.py::test_coding_case_for_message_matches_trimmed PASSED [ 29%]
+evals/deterministic/test_coding_eval.py::test_stream_runner_scores_by_verify_and_emits_lines PASSED [ 30%]
+evals/deterministic/test_coding_eval.py::test_stream_runner_free_form_has_no_verdict PASSED [ 31%]
+evals/deterministic/test_compare_history.py::test_append_and_load_round_trip PASSED [ 32%]
+evals/deterministic/test_compare_history.py::test_it_writes_to_its_own_file_not_state_db PASSED [ 34%]
+evals/deterministic/test_compare_history.py::test_clear_wipes_only_the_history PASSED [ 35%]
+evals/deterministic/test_compare_history.py::test_history_is_capped PASSED [ 36%]
+evals/deterministic/test_compare_history.py::test_reply_is_truncated PASSED [ 37%]
+evals/deterministic/test_compare_history.py::test_aggregate_totals_over_successful_runs_only PASSED [ 38%]
+evals/deterministic/test_consolidation.py::test_below_the_threshold_the_model_is_never_called[0] PASSED [ 39%]
+evals/deterministic/test_consolidation.py::test_below_the_threshold_the_model_is_never_called[1] PASSED [ 40%]
+evals/deterministic/test_consolidation.py::test_below_the_threshold_the_model_is_never_called[2] PASSED [ 42%]
+evals/deterministic/test_consolidation.py::test_the_threshold_counts_exchanges_not_messages PASSED [ 43%]
+evals/deterministic/test_consolidation.py::test_exactly_at_the_threshold_it_fires PASSED [ 44%]
+evals/deterministic/test_consolidation.py::test_facts_and_the_episode_both_land PASSED [ 45%]
+evals/deterministic/test_consolidation.py::test_half_written_facts_are_dropped_not_stored PASSED [ 46%]
+evals/deterministic/test_consolidation.py::test_a_conversation_worth_no_facts_still_marks_the_log_done PASSED [ 47%]
+evals/deterministic/test_consolidation.py::test_consolidated_rows_are_never_read_twice PASSED [ 48%]
+evals/deterministic/test_consolidation.py::test_only_the_rows_it_read_are_marked PASSED [ 50%]
+evals/deterministic/test_consolidation.py::test_a_summarizer_error_leaves_the_log_untouched PASSED [ 51%]
+evals/deterministic/test_consolidation.py::test_unparseable_output_leaves_the_log_untouched PASSED [ 52%]
+evals/deterministic/test_consolidation.py::test_the_prompt_carries_the_log_and_demands_json_only PASSED [ 53%]
+evals/deterministic/test_dashboard_routes.py::test_every_post_route_is_still_registered PASSED [ 54%]
+evals/deterministic/test_dashboard_routes.py::test_every_get_path_is_still_served PASSED [ 55%]
+evals/deterministic/test_dashboard_routes.py::test_streaming_routes_survive PASSED [ 56%]
+evals/deterministic/test_dashboard_routes.py::test_the_handlers_behind_the_routes_exist_and_are_callable PASSED [ 57%]
+evals/deterministic/test_dashboard_routes.py::test_collect_returns_the_keys_the_page_reads PASSED [ 59%]
+evals/deterministic/test_dashboard_routes.py::test_the_removed_arena_duplicate_stays_removed PASSED [ 60%]
+evals/deterministic/test_delegate.py::test_delegate_task_invokes_pi_print_mode PASSED [ 61%]
+evals/deterministic/test_delegate.py::test_delegate_runs_pi_on_the_calling_model PASSED [ 62%]
+evals/deterministic/test_delegate.py::test_delegate_without_pi_returns_install_hint PASSED [ 63%]
+evals/deterministic/test_delegate.py::test_delegate_timeout_is_honest PASSED [ 64%]
+evals/deterministic/test_delegate.py::test_delegate_rejects_missing_cwd_and_empty_task PASSED [ 65%]
+evals/deterministic/test_delegate.py::test_delegate_failure_surfaces_stderr PASSED [ 67%]
+evals/deterministic/test_delegate.py::test_delegate_streams_pi_events_and_ledgers_cost PASSED [ 68%]
+evals/deterministic/test_delegate.py::test_delegate_kills_a_silent_pi_at_the_deadline PASSED [ 69%]
+evals/deterministic/test_delegate.py::test_experimental_flag_gates_registration PASSED [ 70%]
+evals/deterministic/test_discord_access.py::test_unconfigured_bot_ignores_every_server_channel PASSED [ 71%]
+evals/deterministic/test_discord_access.py::test_unconfigured_bot_still_answers_dms PASSED [ 72%]
+evals/deterministic/test_discord_access.py::test_an_allowlisted_channel_answers_only_on_a_mention PASSED [ 73%]
+evals/deterministic/test_discord_access.py::test_require_mention_can_be_switched_off_but_only_explicitly PASSED [ 75%]
+evals/deterministic/test_discord_access.py::test_allowlisting_one_channel_does_not_open_the_others PASSED [ 76%]
+evals/deterministic/test_discord_access.py::test_a_user_allowlist_gates_dms_too PASSED [ 77%]
+evals/deterministic/test_discord_access.py::test_both_allowlists_must_pass_in_a_channel PASSED [ 78%]
+evals/deterministic/test_discord_access.py::test_turn_budget_stops_at_the_ceiling PASSED [ 79%]
+evals/deterministic/test_discord_access.py::test_turn_budget_is_a_rolling_hour_not_a_fixed_window PASSED [ 80%]
+evals/deterministic/test_discord_access.py::test_id_lists_tolerate_the_way_people_actually_write_them PASSED [ 81%]
+evals/deterministic/test_discord_access.py::test_mention_prefix_is_stripped_before_the_model_sees_it PASSED [ 82%]
+evals/deterministic/test_episodic_store_switch.py::test_settings_defaults_to_sqlite PASSED [ 84%]
+evals/deterministic/test_episodic_store_switch.py::test_settings_reads_episodic_store_env PASSED [ 85%]
+evals/deterministic/test_episodic_store_switch.py::test_factory_returns_sqlite_store_by_default PASSED [ 86%]
+evals/deterministic/test_episodic_store_switch.py::test_factory_returns_notion_store_when_configured PASSED [ 87%]
+evals/deterministic/test_episodic_store_switch.py::test_apply_settings_rejects_unknown_episodic_store PASSED [ 88%]
+evals/deterministic/test_episodic_store_switch.py::test_collect_reads_episodes_from_notion_when_active PASSED [ 89%]
+evals/deterministic/test_episodic_store_switch.py::test_collect_episodes_default_to_sqlite PASSED [ 90%]
+evals/deterministic/test_episodic_store_switch.py::test_memory_action_delete_episode_routes_to_notion PASSED [ 92%]
+evals/deterministic/test_episodic_store_switch.py::test_collect_episodes_notion_outage_degrades_gracefully PASSED [ 93%]
+evals/deterministic/test_episodic_store_switch.py::test_manage_memory_delete_episode_accepts_notion_string_id PASSED [ 94%]
+evals/deterministic/test_episodic_store_switch.py::test_manage_memory_delete_episode_sqlite_accepts_string_id PASSED [ 95%]
+evals/deterministic/test_episodic_store_switch.py::test_collect_builds_notion_client_once_across_refreshes PASSED [ 96%]
+evals/deterministic/test_episodic_store_switch.py::test_collect_refetches_after_ttl_but_reuses_client PASSED [ 97%]
+evals/deterministic/test_episodic_store_switch.py::test_collect_serves_stale_episodes_during_notion_outage PASSED [ 98%]
+evals/deterministic/test_episodic_store_switch.py::test_delete_episode_busts_the_episodes_cache PASSED [100%]
+
+============================== warnings summary ===============================
+evals/deterministic/test_delegate.py::test_delegate_task_invokes_pi_print_mode
+  C:\Users\1-PC\AppData\Roaming\Python\Python311\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-14 (_heavy)
+  
+  Traceback (most recent call last):
+    File "C:\Program Files\Python311\Lib\threading.py", line 1045, in _bootstrap_inner
+      self.run()
+    File "C:\Program Files\Python311\Lib\threading.py", line 982, in run
+      self._target(*self._args, **self._kwargs)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\app.py", line 257, in _heavy
+      self.memory.maybe_consolidate(notify=notify)
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\__init__.py", line 195, in maybe_consolidate
+      new_facts = consolidation.consolidate_if_due(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\1-PC\Desktop\ИИ\waku-agent\waku\memory\consolidation.py", line 53, in consolidate_if_due
+      rows = conn.execute(
+             ^^^^^^^^^^^^^
+  sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 16268 and this is thread id 13368.
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 86 passed, 2 skipped, 1 warning in 6.85s ===================

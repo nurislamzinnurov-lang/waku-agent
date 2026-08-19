@@ -1,0 +1,14 @@
+queries 10/139: total unique 187
+queries 20/139: total unique 341
+queries 30/139: total unique 419
+queries 40/139: total unique 419
+queries 50/139: total unique 419
+queries 60/139: total unique 419
+queries 70/139: total unique 419
+queries 80/139: total unique 419
+queries 90/139: total unique 419
+queries 100/139: total unique 419
+queries 110/139: total unique 419
+queries 120/139: total unique 419
+queries 130/139: total unique 419
+DONE: 139 queries -> 419 unique candidates
