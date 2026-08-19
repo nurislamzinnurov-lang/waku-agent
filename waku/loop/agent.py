@@ -382,9 +382,14 @@ def run_loop(
 
             def _heartbeat(name: str = call.name) -> None:
                 try:
+                    payload = {"tool": name,
+                               "secs": int(time.monotonic() - _hb_started)}
+                    if name == "run_command" and isinstance(call.input, dict):
+                        payload["cmd"] = str(call.input.get("command", ""))[:70]
+                        payload["limit"] = int(call.input.get("timeout") or 0)
                     while not _hb_stop.wait(HEARTBEAT_SECS):
-                        notify("heartbeat", {"tool": name,
-                                             "secs": int(time.monotonic() - _hb_started)})
+                        payload["secs"] = int(time.monotonic() - _hb_started)
+                        notify("heartbeat", payload)
                 except BaseException:
                     _cancel.set()  # StopTurn from the observer → abort the tool
                     raise

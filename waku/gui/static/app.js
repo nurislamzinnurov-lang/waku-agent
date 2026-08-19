@@ -1350,7 +1350,13 @@ function handle(ev) {
       const hbStr = ev.secs < 60
         ? `${ev.secs} сек`
         : `${hbMin} мин ${ev.secs - hbMin * 60} сек`;
-      lastToolBySid[sid] = `${ev.tool || "работаю"} · ${hbStr}`;
+      let label = `${ev.tool || "работаю"} · ${hbStr}`;
+      if (ev.limit > 0) {
+        const lm = Math.floor(ev.limit / 60);
+        label += ` / ${lm} мин`;
+      }
+      if (ev.cmd) label += ` · ${ev.cmd}`;
+      lastToolBySid[sid] = label;
       // CRITICAL: never touch the typing indicator of the OPEN chat with
       // events from another sid — the busy chat 1's ticks must not fake a
       // running status in chat 2. Update only its in-memory record (which
