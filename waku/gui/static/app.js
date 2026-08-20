@@ -22,7 +22,7 @@ const state = {
    message DOMs in RAM — past the cap the oldest items are dropped and the
    chat flag `dropped`, so reopening it reloads the tail from history. */
 const chatBuf = {};  // sid -> {items:[{kind,html|t|who|when}], stream:{full}|null, dropped}
-const CHAT_BUF_MAX = 600;
+const CHAT_BUF_MAX = 4000;
 
 function activeSid() { return state.session; }
 
@@ -638,6 +638,7 @@ async function openSession(sid) {
   state.session = sid;
   const b = bufFor(sid);
   if (b.items.length && !b.dropped) { renderBuf(sid); return; }
+  const wasDropped = b.dropped;
   b.items = [];
   b.dropped = false;
   msgs.innerHTML = "";
@@ -651,6 +652,18 @@ async function openSession(sid) {
                      html: mdToHtml(row.content), when });
       addMsg(row.role === "user" ? "user" : "gord", mdToHtml(row.content), when);
     });
+    if (wasDropped) {
+      addEvent("— ранние события чата скрыты (буфер переполнен) · полная история в state.db — ищи во вкладке «Поиск»");
+    }
+    if (data.live_full && busyFor(sid)) {
+      // the turn is still streaming in this chat: seed the buffer with its
+      // accumulated reply (RAW text — renderItem/streamTo convert via
+      // mdToHtml, so re-renders and deltas stay consistent) so switching
+      // back mid-turn shows it and the next SSE delta updates the SAME
+      // bubble instead of wiping it and waiting for history
+      b.items.push({ kind: "stream", html: data.live_full });
+      renderItem(b.items[b.items.length - 1]);
+    }
   } catch (_) {}
   setBusyUI(sid);
   // the turn may be running in this chat while the user was elsewhere:

@@ -348,6 +348,47 @@ def test_sessions_payload_carries_last_at(monkeypatch):
     assert out[1]["current"] is False
 
 
+def test_live_full_carries_a_mid_turn_reply_across_reopen(monkeypatch):
+    """Regression: 'история сессии не сохраняется при переключении'. A chat
+    reopened mid-turn used to rebuild from /api/history, which only holds
+    FINISHED turns — so the in-flight reply vanished and the front-end wipe
+    showed an empty chat that refilled only when new deltas arrived. The
+    observer now mirrors the accumulated text into _LIVE, /api/history serves
+    it, and the turn's end clears it (the finished row pair takes over)."""
+    import threading
+
+    server._BUSY = {}
+    server._STOPS = {}
+    server._TURN_IDS = {}
+    server._HARD = {}
+    server._LIVE = {}
+    monkeypatch.setenv("WAKU_GUI_SILENCE_TIMEOUT", "30")
+
+    sid = "s-live"
+    got_live = {}
+
+    def fake_respond(user, **kw):
+        observer = kw["observer"]
+        observer("text", {"delta": "Приве", "full": "Приве"})
+        observer("text", {"delta": "т!", "full": "Привет!"})
+        got_live["mid"] = server._LIVE.get(sid)  # the mirror writes synchronously
+        time.sleep(0.3)  # keep the turn open so the assert lands mid-turn
+        return type("R", (), {"reply": "Привет!"})()
+
+    view = type("V", (), {"respond": staticmethod(fake_respond)})()
+    monkeypatch.setattr(server, "_view_for", lambda s: view)
+    monkeypatch.setattr(server, "_session_rows", lambda: [])
+    monkeypatch.setattr(server, "_sessions_payload", lambda: [])
+
+    t = threading.Thread(target=server._run_turn, args=(sid, "hi"))
+    t.start()
+    time.sleep(0.2)
+    assert server._LIVE.get(sid) == "Привет!"  # a reopen here would seed the bubble
+    t.join(timeout=12)
+    assert not t.is_alive()
+    assert server._LIVE.get(sid) is None  # turn over: history has the row pair
+
+
 # --------------------------------------------------------- ask_user routes
 
 def test_ask_route_lives_in_get_and_post():

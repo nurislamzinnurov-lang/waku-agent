@@ -59,6 +59,7 @@ _STREAMS: dict[str, Any] = {}             # per-session live SDK stream (closed 
 _BUSY: dict[str, bool] = {}         # per-session "a turn is running"
 _TURN_IDS: dict[str, int] = {}      # per-session turn counter (hard-stop races)
 _HARD: dict[str, bool] = {}         # per-session "hard-stopped: UI freed by watchdog"
+_LIVE: dict[str, str] = {}          # per-session full streamed reply so far (mid-turn reopen)
 _PENDING_TITLES: dict[str, str] = {}  # sid -> first message, shown in sidebar instantly
 _VIEWS: dict[str, "Waku"] = {}      # per-session brain views (own Session, shared parts)
 MAX_VIEWS = 60                      # memory cap: idle session views get dropped
@@ -327,6 +328,7 @@ def _run_turn(sid: str, user: str) -> None:
             delta = ev.get("delta", "")
             reply_parts.append(delta)
             full += delta
+            _LIVE[sid] = full  # atomic in CPython: /api/history can serve it mid-turn
             push("text", sid=sid, delta=delta, full=full)
         elif kind == "tool":
             push("tool", sid=sid, **_render_tool(ev))
@@ -392,6 +394,7 @@ def _run_turn(sid: str, user: str) -> None:
                     _BUSY[sid] = False
                 _STREAMS.pop(sid, None)
                 _TURN_IDS.pop(sid, None)
+            _LIVE.pop(sid, None)  # turn over: history has the finished row pair
         if mine and not hard:
             push("busy", sid=sid, busy=False)
         try:
@@ -1243,8 +1246,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(_key_payload())
         elif path == "/api/history":
             sid = (parse_qs(urlparse(self.path).query).get("sid") or [""])[0]
-            self._json({"sid": sid or _waku.session.session_id,
-                        "rows": _history_rows(sid or _waku.session.session_id)})
+            sid = sid or _waku.session.session_id
+            self._json({"sid": sid, "rows": _history_rows(sid),
+                        "live_full": _LIVE.get(sid),
+                        "busy": bool(_BUSY.get(sid))})
         elif path == "/api/search":
             q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0]
             if not q.strip():
