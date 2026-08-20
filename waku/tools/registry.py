@@ -58,10 +58,11 @@ class ToolRegistry:
         if tool is None:
             return f"Error: unknown tool '{name}'"
         try:
+            kwargs: dict[str, Any] = dict(args)
             if tool.wants_notify:
-                return tool.fn(**args, _notify=notify or (lambda kind, ev: None))
+                kwargs["_notify"] = notify or (lambda kind, ev: None)
             if tool.wants_cancel and cancel is not None:
-                return tool.fn(**args, _cancel=cancel)
-            return tool.fn(**args)
+                kwargs["_cancel"] = cancel
+            return tool.fn(**kwargs)
         except Exception as exc:  # surface, don't crash — the model can retry
             return f"Error running {name}: {exc}"

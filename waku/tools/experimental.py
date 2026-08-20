@@ -99,7 +99,7 @@ def _record_subagent_usage(settings: Settings, tin: int, tout: int) -> None:
 
 
 def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
-                     parse, label: str):
+                     parse, label: str, cancel=None):
     """Run a sub-agent in --format json, relaying curated events through
     `notify` as they stream. `parse(ev) -> (text_delta|None, tool_name|None,
     usage|None)` where usage = (tin, tout, cost). Returns
@@ -109,50 +109,72 @@ def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
     A reader thread feeds a queue so the deadline holds even if the agent
     goes silent mid-line (a blocking readline can't be interrupted; a
     queue.get(timeout) can)."""
+
+    # Decode STRICTLY as UTF-8 with errors swallowed: on Windows a text-mode
+    # pipe defaults to the ANSI codepage (cp1251), and the sub-agent's JSON
+    # lines routinely carry bytes that codepage cannot represent — a
+    # UnicodeDecodeError would kill the reader thread, the queue would never
+    # see its sentinel, and the delegate would hang until the deadline with
+    # no Stop able to break in (the 2026-08-20 "delegate stuck" bug).
     proc = subprocess.Popen(cmd, cwd=workdir, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            encoding="utf-8", errors="replace")
     lines: queue.Queue = queue.Queue()
     stderr_parts: list[str] = []
 
     def _pump_stdout():
-        for ln in proc.stdout:
-            lines.put(ln)
-        lines.put(None)  # sentinel: stdout closed, agent is done
+        try:
+            for ln in proc.stdout:
+                lines.put(ln)
+        finally:
+            # sentinel: stdout closed OR the loop died — the main loop must
+            # never wait on a queue whose producer is gone
+            lines.put(None)
 
     def _pump_stderr():
-        stderr_parts.append(proc.stderr.read() or "")
+        try:
+            stderr_parts.append(proc.stderr.read() or "")
+        except Exception:  # BLE001: stderr is best-effort, never blocks the turn
+            pass
 
     threading.Thread(target=_pump_stdout, daemon=True).start()
     threading.Thread(target=_pump_stderr, daemon=True).start()
 
     deadline = time.monotonic() + timeout
     raw, reply, tin, tout, cost = [], "", 0, 0, 0.0
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            proc.kill()
-            return None, reply, "".join(stderr_parts), raw, tin, tout, cost
-        try:
-            line = lines.get(timeout=min(0.5, remaining))
-        except queue.Empty:
-            continue
-        if line is None:  # stdout closed — agent is done
-            break
-        raw.append(line)
-        try:
-            ev = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        delta, tool, usage = parse(ev)
-        if delta:
-            notify("subagent", {"agent": label, "type": "text", "delta": delta})
-            reply += delta
-        if tool:
-            notify("subagent", {"agent": label, "type": "tool", "tool": tool})
-        if usage:
-            tin += int(usage[0] or 0)
-            tout += int(usage[1] or 0)
-            cost += float(usage[2] or 0)
+    try:
+        while True:
+            if cancel is not None and cancel.is_set():  # Stop aborts the sub-agent NOW
+                proc.kill()
+                return None, reply, "".join(stderr_parts), raw, tin, tout, cost
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                proc.kill()
+                return None, reply, "".join(stderr_parts), raw, tin, tout, cost
+            try:
+                line = lines.get(timeout=min(0.5, remaining))
+            except queue.Empty:
+                continue
+            if line is None:  # stdout closed — agent is done
+                break
+            raw.append(line)
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            delta, tool, usage = parse(ev)
+            if delta:
+                notify("subagent", {"agent": label, "type": "text", "delta": delta})
+                reply += delta
+            if tool:
+                notify("subagent", {"agent": label, "type": "tool", "tool": tool})
+            if usage:
+                tin += int(usage[0] or 0)
+                tout += int(usage[1] or 0)
+                cost += float(usage[2] or 0)
+    except BaseException:
+        proc.kill()  # StopTurn (observer) or a crash: never leave the sub-process alive
+        raise
     return proc.wait(), reply, "".join(stderr_parts), raw, tin, tout, cost
 
 
@@ -250,7 +272,7 @@ def _build_cmd(engine: str, binary: str, task: str, workdir: Path, timeout: int,
 
 
 def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
-                  auto_approve: bool, notify) -> dict:
+                  auto_approve: bool, notify, cancel=None) -> dict:
     """Run one sub-agent job. Returns a result dict for the orchestrator."""
     engine, binary, install_hint = _pick_engine()
     if not _engine_works(binary):
@@ -272,7 +294,7 @@ def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
         parse = _parse_opencode if engine == "opencode" else _parse_pi
         try:
             code, reply, stderr, raw_events, tin, tout, cost = _run_json_stream(
-                cmd, workdir, timeout, notify, parse, label=engine)
+                cmd, workdir, timeout, notify, parse, label=engine, cancel=cancel)
         except OSError as exc:
             return {"ok": False, "summary": f"Couldn't launch {engine}: {exc}"}
         _record_subagent_usage(settings, tin, tout)
@@ -321,13 +343,13 @@ def make_delegate_tool(settings: Settings) -> Tool:
     coding agent (opencode by default, pi as fallback)."""
 
     def delegate_task(task: str = "", cwd: str = "", timeout_seconds: int = 0,
-                      auto_approve: bool = True, _notify=None) -> str:
+                      auto_approve: bool = True, _notify=None, _cancel=None) -> str:
         notify = _notify or (lambda kind, ev: None)
         if not task.strip():
             return ("delegate_task needs a 'task' — a plain-English description of the "
                     "coding job, e.g. 'fix the failing test in this repo'.")
         timeout = int(timeout_seconds) or int(os.getenv("WAKU_DELEGATE_TIMEOUT", "600"))
-        res = _delegate_one(task, cwd, timeout, settings, auto_approve, notify)
+        res = _delegate_one(task, cwd, timeout, settings, auto_approve, notify, _cancel)
         if not res["ok"]:
             return res["summary"]
         workdir = Path(res["workdir"])
@@ -371,6 +393,7 @@ def make_delegate_tool(settings: Settings) -> Tool:
         },
         fn=delegate_task,
         wants_notify=True,
+        wants_cancel=True,
     )
 
 
@@ -379,7 +402,7 @@ def make_parallel_tool(settings: Settings) -> Tool:
 
     def delegate_parallel(tasks: list = [], workers: int = 0,
                           timeout_seconds: int = 0, auto_approve: bool = True,
-                          _notify=None) -> str:
+                          _notify=None, _cancel=None) -> str:
         notify = _notify or (lambda kind, ev: None)
         tasks = [t for t in (tasks or []) if (t or "").strip()]
         if not tasks:
@@ -393,7 +416,7 @@ def make_parallel_tool(settings: Settings) -> Tool:
 
         def run_one(idx: int):
             results[idx] = _delegate_one(tasks[idx], "", timeout, settings,
-                                         auto_approve, notify)
+                                         auto_approve, notify, _cancel)
 
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=n) as ex:
@@ -436,6 +459,7 @@ def make_parallel_tool(settings: Settings) -> Tool:
         },
         fn=delegate_parallel,
         wants_notify=True,
+        wants_cancel=True,
     )
 
 
