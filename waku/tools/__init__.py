@@ -41,6 +41,14 @@ def build_registry(conn: sqlite3.Connection, settings: Settings, memory=None) ->
     # Always on: it is part of plain conversation, not a gated capability.
     registry.register(ask.make_tool(settings.home))
 
+    # Context awareness (Codex's get_context_remaining + /compact): the model
+    # can see how full its window is and fold old turns at task boundaries.
+    # Always on — they are plain conversation affordances, not gated powers.
+    from waku.tools import context as context_tools
+
+    registry.register(context_tools.make_context_status_tool())
+    registry.register(context_tools.make_compact_tool())
+
     # Memory self-management — the agent can correct/forget memory, learn rules,
     # and author its own skills (feels like a personal agent, not a black box).
     if memory is not None:

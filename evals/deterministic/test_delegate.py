@@ -79,6 +79,7 @@ def test_delegate_task_invokes_pi_print_mode(tmp_path, monkeypatch):
     record = {}
     monkeypatch.setenv("WAKU_EXPERIMENTAL", "1")
     monkeypatch.setenv("WAKU_WORKSPACE", str(tmp_path / "ws"))   # keep it out of the repo
+    monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")             # this test pins pi's flags
     monkeypatch.setattr(experimental.shutil, "which", lambda _: "/fake/bin/pi")
     monkeypatch.setattr(experimental.subprocess, "run", fake_run(record))
 
@@ -93,14 +94,15 @@ def test_delegate_task_invokes_pi_print_mode(tmp_path, monkeypatch):
     assert [c["tool"] for c in result.tool_calls] == ["delegate_task"]
     argv = record["argv"]
     assert argv[0] == "/fake/bin/pi"
-    assert "-p" in argv and "create hello.py" in argv
+    task_entry = argv[argv.index("-p") + 1]
+    assert task_entry.startswith("create hello.py")  # the role banner rides along
     assert "-a" in argv and "--no-session" in argv          # headless, non-interactive
     output = result.tool_calls[0]["output"]
     assert "Done. Created hello.py." in output and "saved to" in output.lower()
     # the run landed in the dated workspace with a manifest + transcript
     manifests = list((tmp_path / "ws").rglob("MANIFEST.md"))
     assert len(manifests) == 1 and "create hello.py" in manifests[0].read_text()
-    assert list((tmp_path / "ws").rglob("pi-transcript.log"))
+    assert list((tmp_path / "ws").rglob("subagent-transcript.log"))
 
 
 def test_delegate_runs_pi_on_the_calling_model(tmp_path, monkeypatch):
@@ -108,6 +110,7 @@ def test_delegate_runs_pi_on_the_calling_model(tmp_path, monkeypatch):
     model's provider/model/key to pi, so a per-model race actually compares
     models (kimi's pi uses kimi, opus's pi uses opus)."""
     record = {}
+    monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")
     monkeypatch.setattr(experimental.shutil, "which", lambda _: "/fake/bin/pi")
     monkeypatch.setattr(experimental.subprocess, "run", fake_run(record))
     monkeypatch.setenv("MOONSHOT_API_KEY", "k")
@@ -120,6 +123,7 @@ def test_delegate_runs_pi_on_the_calling_model(tmp_path, monkeypatch):
 
 
 def test_delegate_without_pi_returns_install_hint(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")
     monkeypatch.setattr(experimental.shutil, "which", lambda _: None)
     tool = experimental.make_delegate_tool(Settings(home=tmp_path))
     out = tool.fn(task="anything")
@@ -128,6 +132,7 @@ def test_delegate_without_pi_returns_install_hint(tmp_path, monkeypatch):
 
 
 def test_delegate_timeout_is_honest(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")
     monkeypatch.setattr(experimental.shutil, "which", lambda _: "/fake/bin/pi")
 
     def run(argv, **kwargs):
@@ -147,6 +152,7 @@ def test_delegate_rejects_missing_cwd_and_empty_task(tmp_path, monkeypatch):
 
 
 def test_delegate_failure_surfaces_stderr(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")
     monkeypatch.setattr(experimental.shutil, "which", lambda _: "/fake/bin/pi")
 
     def run(argv, **kwargs):
@@ -188,6 +194,7 @@ def test_delegate_streams_pi_events_and_ledgers_cost(tmp_path, monkeypatch):
     from the final assistant message, the raw event stream is preserved, and —
     the arena-honesty fix — pi's tokens land in usage.jsonl as kind="subagent"
     so a delegated coding run is no longer free."""
+    monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")
     install_fake_pi(monkeypatch, tmp_path, FAKE_PI)
 
     home = tmp_path / "home"
@@ -210,12 +217,13 @@ def test_delegate_streams_pi_events_and_ledgers_cost(tmp_path, monkeypatch):
     assert rec["kind"] == "subagent" and rec["in"] == 250 and rec["out"] == 50
     assert rec["model"] == "kimi-k3"
     # the raw event stream survives next to the transcript
-    assert list((tmp_path / "ws").rglob("pi-transcript-events.jsonl"))
+    assert list((tmp_path / "ws").rglob("subagent-transcript-events.jsonl"))
 
 
 def test_delegate_kills_a_silent_pi_at_the_deadline(tmp_path, monkeypatch):
     """A pi that starts streaming then hangs forever must not hang the loop:
     the queue-based deadline kills it and the model hears an honest timeout."""
+    monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")
     install_fake_pi(monkeypatch, tmp_path,
                     '#!/usr/bin/env python3\nimport sys, time\n'
                     'if "--help" in sys.argv:\n'
@@ -226,6 +234,52 @@ def test_delegate_kills_a_silent_pi_at_the_deadline(tmp_path, monkeypatch):
     tool = experimental.make_delegate_tool(Settings(home=tmp_path / "home"))
     out = tool.fn(task="anything", timeout_seconds=2)
     assert "2s" in out and "WAKU_DELEGATE_TIMEOUT" in out
+
+
+def test_delegate_role_banner_and_model(tmp_path, monkeypatch):
+    """Codex-style roles: the role instruction rides with the task (it is the
+    headless agent's system prompt), and a role-specific model override wins
+    over the generic WAKU_DELEGATE_MODEL."""
+    monkeypatch.setenv("WAKU_DELEGATE_MODEL", "glm-5.2")
+    monkeypatch.setenv("WAKU_DELEGATE_MODEL_REVIEW", "claude-sonnet")
+    cmd, fmt = experimental._build_cmd(
+        "opencode", "/fake/opencode", "check the auth flow", tmp_path, 60,
+        Settings(home=tmp_path), auto_approve=True, role="review")
+    task_text = cmd[-1]
+    assert "РОЛЬ: review" in task_text
+    assert "--model" in cmd and cmd[cmd.index("--model") + 1] == "claude-sonnet"
+    # explore falls back to the generic env when its own is unset
+    cmd2, _ = experimental._build_cmd(
+        "opencode", "/fake/opencode", "map this codebase", tmp_path, 60,
+        Settings(home=tmp_path), auto_approve=True, role="explore")
+    assert "РОЛЬ: explore" in cmd2[-1]
+    assert cmd2[cmd2.index("--model") + 1] == "glm-5.2"
+    # an unknown role degrades to implement, never crashes
+    cmd3, _ = experimental._build_cmd(
+        "opencode", "/fake/opencode", "x", tmp_path, 60,
+        Settings(home=tmp_path), auto_approve=True, role="bogus")
+    assert "РОЛЬ: implement" in cmd3[-1]
+
+
+def test_delegate_verify_reports_compile_verdict(tmp_path):
+    """verify-before-done on the harness level: a working .py → py_compile OK
+    in the verdict; a broken one → FAIL; no python files → skipped. All
+    offline, all best-effort (a missing interpreter still returns a string)."""
+    good = tmp_path / "proj"
+    good.mkdir()
+    (good / "ok.py").write_text("x = 1\n", encoding="utf-8")
+    verdict_ok = experimental._verify_workdir(good)
+    assert "py_compile OK" in verdict_ok and "ПРОВЕРКА" in verdict_ok
+
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "broken.py").write_text("def f(:\n", encoding="utf-8")
+    verdict_bad = experimental._verify_workdir(bad)
+    assert "py_compile FAIL" in verdict_bad
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert "проверка пропущена" in experimental._verify_workdir(empty)
 
 
 def test_experimental_flag_gates_registration(tmp_path, monkeypatch):

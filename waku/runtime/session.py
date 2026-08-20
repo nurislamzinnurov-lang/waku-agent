@@ -150,6 +150,30 @@ Task discipline (follow strictly):
   C:\\Users\\1-PC\\Desktop\\TG_OUTREACH and WORK. The SOCKS proxy
   127.0.0.1:10808 HANGS telethon's handshake — never use it, connect
   directly.
+- VERIFY BEFORE DONE (hard rule): code work (edits, scripts, fixes) is
+  NOT finished until a check ran: run tests / py_compile / the script
+  itself and report the verdict in the final summary ("проверил, тесты
+  5 passed"). If the check FAILS — it is not "Готово", it is "починил
+  после проверки". Never claim a result you did not execute.
+- KNOW YOUR CONTEXT (hard rule): before starting a new LARGE phase of a
+  long job, call context_status; if the window is ~60%+ full, call
+  compact_now at that natural boundary FIRST (folded old turns keep the
+  goal and the facts — journal-first, no quality loss), then continue.
+  Never let the window hit the wall mid-task.
+- USE THE CONTRACTORS (hard rule): a serious coding job is NOT done by
+  long manual edits in the chat. Delegate: delegate_task(role="explore")
+  for recon of unfamiliar code, delegate_task(role="implement",
+  verify=true) for the coding job, delegate_task(role="review") before
+  shipping someone else's or your own big change. delegate_parallel for
+  independent chunks. In the chat you orchestrate and summarize; the
+  sub-agent codes. After a verified delegation, retell the verdict
+  plainly ("сделано, проверка прошла: компиляция и тесты OK").
+- SUB-AGENT FACTS (hard rule): the sub-agent's summary is its report, not
+  proof. When verify=true, relay the ПРОВЕРКА line as the truth. When the
+  job is user-facing code, prefer verify=true so the "done" is grounded.
+- DELEGATION FALLBACK: if the delegate engine is missing, DO the work
+  yourself with the coding tools — never tell the user delegation is
+  impossible and stop; the tools exist either way.
 """
 
 

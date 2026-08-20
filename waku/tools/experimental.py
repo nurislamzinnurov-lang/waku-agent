@@ -51,6 +51,44 @@ _ENGINES = {
     "pi": ("pi", PI_INSTALL_HINT),
 }
 
+# Sub-agent ROLE profiles (Codex custom agents, ported): the same engine, but
+# a different instruction appended to the task and an optional separate model.
+# explore — cheap/fast recon, read-only; implement — the full coding job;
+# review — read-only critique with a hard list of findings.
+_ROLES = ("explore", "implement", "review")
+_ROLE_MODEL_ENV = {"explore": "WAKU_DELEGATE_MODEL_EXPLORE",
+                   "implement": "WAKU_DELEGATE_MODEL",
+                   "review": "WAKU_DELEGATE_MODEL_REVIEW"}
+_ROLE_INSTRUCTIONS = {
+    "explore": ("РОЛЬ: explore (разведка). Собери ФАКТЫ: карту кода/данных, "
+                "ключевые места, цифры, зависимости. НЕ меняй файлы и НЕ запускай "
+                "долгие команды без нужды. Верни сжатый структурированный отчёт "
+                "с выводами, не больше 30 строк."),
+    "implement": ("РОЛЬ: implement (инженер). Сделай задачу ПОЛНОСТЬЮ и аккуратно: "
+                  "пойми требования, внеси правки, прогнай доступные проверки "
+                  "(компиляция/тесты), верни краткий итог — что сделано и чем "
+                  "проверено."),
+    "review": ("РОЛЬ: review (ревьюер). Прочитай код и изменения в проекте, найди "
+               "баги, риски, плохие практики, незакрытые кейсы. НЕ вноси правки — "
+               "верни нумерованный список проблем с приоритетами (критично/важно/"
+               "косметика) и конкретный способ исправления каждой."),
+}
+
+
+def _resolve_role(role: str) -> str:
+    r = (role or "implement").strip().lower()
+    return r if r in _ROLES else "implement"
+
+
+def _role_model(role: str) -> str | None:
+    """Role-specific model override: WAKU_DELEGATE_MODEL_<ROLE> → WAKU_DELEGATE_MODEL."""
+    env = _ROLE_MODEL_ENV.get(_resolve_role(role))
+    return (os.getenv(env, "").strip() if env else "") or os.getenv("WAKU_DELEGATE_MODEL", "").strip() or None
+
+
+def _role_banner(role: str) -> str:
+    return _ROLE_INSTRUCTIONS[_resolve_role(role)]
+
 
 def _resolve_bin(name: str) -> str | None:
     """Windows npm ships shims (opencode.ps1/.cmd) — resolve one Popen can
@@ -168,6 +206,8 @@ def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
                 reply += delta
             if tool:
                 notify("subagent", {"agent": label, "type": "tool", "tool": tool})
+            if ev.get("type") == "turn_end":
+                notify("subagent", {"agent": label, "type": "turn_end"})
             if usage:
                 tin += int(usage[0] or 0)
                 tout += int(usage[1] or 0)
@@ -213,7 +253,7 @@ def _pi_supports_json(pi_bin: str) -> bool:
 
 def _parse_pi(ev: dict):
     """pi `--mode json` NDJSON: message_update streams text deltas,
-    message_end carries usage."""
+    message_end carries the final assistant text AND usage."""
     kind = ev.get("type", "")
     if kind == "message_update":
         delta = (ev.get("assistantMessageEvent") or {})
@@ -222,12 +262,19 @@ def _parse_pi(ev: dict):
         return None, None, None
     if kind == "message_end":
         msg = ev.get("message") or {}
-        if msg.get("role") != "assistant":
-            return None, None, None
+        text, tool = "", None
+        if msg.get("role") == "assistant":
+            for block in msg.get("content") or []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "text":
+                    text += block.get("text", "")
+                elif block.get("type") in ("toolCall", "tool_call") and block.get("name"):
+                    tool = block.get("name")
         usage = msg.get("usage") or {}
-        return None, None, (int(usage.get("input", 0) or 0),
-                            int(usage.get("output", 0) or 0),
-                            float(((usage.get("cost") or {}).get("total", 0)) or 0))
+        return (text or None), tool, (int(usage.get("input", 0) or 0),
+                                      int(usage.get("output", 0) or 0),
+                                      float(((usage.get("cost") or {}).get("total", 0)) or 0))
     return None, None, None
 
 
@@ -244,35 +291,85 @@ def _project_pi_flags() -> list[str]:
 
 
 def _build_cmd(engine: str, binary: str, task: str, workdir: Path, timeout: int,
-               settings: Settings, auto_approve: bool) -> tuple[list, str]:
-    """Compose the headless sub-agent command. Returns (cmd, json_format_hint)."""
+               settings: Settings, auto_approve: bool, role: str = "implement") -> tuple[list, str]:
+    """Compose the headless sub-agent command. The role banner is appended to
+    the task text — it is the headless agent's system prompt, so it goes with
+    the task. Returns (cmd, json_format_hint)."""
+    task_text = f"{task}\n\n{_role_banner(role)}"
     if engine == "opencode":
         cmd = [binary, "run", "--format", "json", "--dir", str(workdir)]
-        model = os.getenv("WAKU_DELEGATE_MODEL", "").strip()
+        model = _role_model(role)
         if model:
             cmd += ["--model", model]
         if auto_approve:
             cmd += ["--auto"]
-        cmd += [task]
+        cmd += [task_text]
         return cmd, "json"
     # pi
     cmd = [binary]
     from waku.ops.coding_eval import PI_PROVIDER, _key_for
     pi_prov = PI_PROVIDER.get(settings.provider)
-    if pi_prov and settings.model:
-        cmd += ["--provider", pi_prov, "--model", settings.model]
+    model = _role_model(role) or settings.model
+    if pi_prov and model:
+        cmd += ["--provider", pi_prov, "--model", model]
         key = _key_for(settings.provider)
         if key:
             cmd += ["--api-key", key]
     if _pi_supports_json(binary):
         cmd += ["--mode", "json"]
     cmd += _project_pi_flags()
-    cmd += ["-p", task, "-a", "--no-session"]
+    cmd += ["-p", task_text, "-a", "--no-session"]
     return cmd, ("json" if _pi_supports_json(binary) else "text")
 
 
+def _verify_workdir(workdir: Path) -> str:
+    """Best-effort verification of delegated work (verify-before-done on the
+    harness level): py_compile every .py the job could have touched, pytest if
+    a suite exists. Hard timeout, kills on expiry, never raises — a failed or
+    skipped check must not kill the turn, only report honestly."""
+    try:
+        import sys
+        py_files = sorted(
+            p for p in workdir.rglob("*.py")
+            if not any(part in (".venv", "venv", "node_modules", ".waku",
+                                "__pycache__", "site-packages") for part in p.parts)
+        )[:60]
+        if not py_files:
+            return "ПРОВЕРКА: нет .py файлов — проверка пропущена"
+        limit = int(os.getenv("WAKU_DELEGATE_VERIFY_TIMEOUT", "180"))
+        python = sys.executable
+        res = subprocess.run([python, "-m", "py_compile"] + [str(p) for p in py_files],
+                             capture_output=True, text=True, timeout=limit, check=False)
+        if res.returncode != 0:
+            err = (res.stderr or res.stdout or "").strip()[-300:]
+            return f"ПРОВЕРКА: py_compile FAIL — {err}"
+        # pytest only when a suite plausibly exists (markers + test files)
+        has_suite = ((workdir / "pyproject.toml").exists()
+                     or (workdir / "pytest.ini").exists()
+                     or (workdir / "tox.ini").exists()) \
+            and list(workdir.rglob("*test*.py"))[:1]
+        if not has_suite:
+            return "ПРОВЕРКА: py_compile OK (тестов в проекте нет)"
+        try:
+            res2 = subprocess.run([python, "-m", "pytest", "-q", "-x", "--no-header",
+                                   str(workdir)],
+                                  capture_output=True, text=True, timeout=limit, check=False)
+            tail = ((res2.stdout or "").strip().splitlines() or [""])[-1]
+            if res2.returncode == 0:
+                return f"ПРОВЕРКА: py_compile OK, pytest OK ({tail.strip()})"
+            return (f"ПРОВЕРКА: py_compile OK, pytest FAIL "
+                    f"({tail.strip() or (res2.stderr or '').strip()[-200:]})")
+        except subprocess.TimeoutExpired:
+            return "ПРОВЕРКА: py_compile OK, pytest не уложился в таймаут — проверь руками"
+    except subprocess.TimeoutExpired:
+        return "ПРОВЕРКА: не уложилась в таймаут — проверь руками"
+    except Exception as exc:  # BLE001: verification is best-effort
+        return f"ПРОВЕРКА: не удалась ({exc})"
+
+
 def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
-                  auto_approve: bool, notify, cancel=None) -> dict:
+                  auto_approve: bool, notify, cancel=None, role: str = "implement",
+                  verify: bool = False) -> dict:
     """Run one sub-agent job. Returns a result dict for the orchestrator."""
     engine, binary, install_hint = _pick_engine()
     if not _engine_works(binary):
@@ -288,7 +385,8 @@ def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
         workdir = workspace.new_run_folder(settings.model or settings.provider, task)
         in_workspace = True
 
-    cmd, json_hint = _build_cmd(engine, binary, task, workdir, timeout, settings, auto_approve)
+    cmd, json_hint = _build_cmd(engine, binary, task, workdir, timeout, settings,
+                                auto_approve, role=role)
     raw_events, cost = [], 0.0
     if json_hint == "json":
         parse = _parse_opencode if engine == "opencode" else _parse_pi
@@ -332,6 +430,8 @@ def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
         return {"ok": False, "summary": f"{engine} hit an error: {err} (full log: {transcript})",
                 "workdir": str(workdir)}
     summary = (reply or "").strip()[-500:] or f"({engine} finished but printed nothing)"
+    if verify:
+        summary += "\n" + _verify_workdir(workdir)
     if cost:
         summary += f"\n(sub-agent spend: ~${cost:.4f}, logged to usage.jsonl)"
     return {"ok": True, "summary": summary, "workdir": str(workdir),
@@ -343,13 +443,16 @@ def make_delegate_tool(settings: Settings) -> Tool:
     coding agent (opencode by default, pi as fallback)."""
 
     def delegate_task(task: str = "", cwd: str = "", timeout_seconds: int = 0,
-                      auto_approve: bool = True, _notify=None, _cancel=None) -> str:
+                      auto_approve: bool = True, role: str = "implement",
+                      verify: bool = False, _notify=None, _cancel=None) -> str:
         notify = _notify or (lambda kind, ev: None)
         if not task.strip():
             return ("delegate_task needs a 'task' — a plain-English description of the "
                     "coding job, e.g. 'fix the failing test in this repo'.")
+        role = _resolve_role(role)
         timeout = int(timeout_seconds) or int(os.getenv("WAKU_DELEGATE_TIMEOUT", "600"))
-        res = _delegate_one(task, cwd, timeout, settings, auto_approve, notify, _cancel)
+        res = _delegate_one(task, cwd, timeout, settings, auto_approve, notify, _cancel,
+                            role=role, verify=verify)
         if not res["ok"]:
             return res["summary"]
         workdir = Path(res["workdir"])
@@ -376,7 +479,15 @@ def make_delegate_tool(settings: Settings) -> Tool:
                      "machine (opencode by default, pi as fallback). Give it a "
                      "self-contained task and, when the work targets an existing "
                      "project, that project's absolute path as cwd. Use this for real "
-                     "programming work instead of describing code in chat."),
+                     "programming work instead of describing code in chat.\n"
+                     "role: 'explore' (read-only recon, cheap model), 'implement' "
+                     "(the coding job, default), or 'review' (read-only critique "
+                     "with a finding list). Role models come from "
+                     "WAKU_DELEGATE_MODEL_EXPLORE/_REVIEW or WAKU_DELEGATE_MODEL.\n"
+                     "verify: after the job, check the result (py_compile + pytest "
+                     "when present) and attach the verdict to the summary. "
+                     "Default false; set true for implemented work you are about "
+                     "to ship."),
         input_schema={
             "type": "object",
             "properties": {
@@ -388,6 +499,10 @@ def make_delegate_tool(settings: Settings) -> Tool:
                                     "description": "Max seconds to let the sub-agent work (default 600)"},
                 "auto_approve": {"type": "boolean",
                                  "description": "Auto-approve the sub-agent's tool calls (default true)"},
+                "role": {"type": "string",
+                         "description": "'explore' | 'implement' | 'review' (default 'implement')"},
+                "verify": {"type": "boolean",
+                           "description": "Run py_compile/pytest on the result and report the verdict (default false)"},
             },
             "required": ["task"],
         },
@@ -402,6 +517,7 @@ def make_parallel_tool(settings: Settings) -> Tool:
 
     def delegate_parallel(tasks: list = [], workers: int = 0,
                           timeout_seconds: int = 0, auto_approve: bool = True,
+                          role: str = "implement", verify: bool = False,
                           _notify=None, _cancel=None) -> str:
         notify = _notify or (lambda kind, ev: None)
         tasks = [t for t in (tasks or []) if (t or "").strip()]
@@ -410,13 +526,15 @@ def make_parallel_tool(settings: Settings) -> Tool:
                     "chunks (max 8), each in plain English. They run simultaneously, "
                     "each in its own workspace folder.")
         tasks = tasks[:8]
+        role = _resolve_role(role)
         n = max(1, min(int(workers or 0) or len(tasks), len(tasks)))
         timeout = int(timeout_seconds) or int(os.getenv("WAKU_DELEGATE_TIMEOUT", "600"))
         results: list[dict] = [None] * len(tasks)
 
         def run_one(idx: int):
             results[idx] = _delegate_one(tasks[idx], "", timeout, settings,
-                                         auto_approve, notify, _cancel)
+                                         auto_approve, notify, _cancel,
+                                         role=role, verify=verify)
 
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=n) as ex:
@@ -441,7 +559,8 @@ def make_parallel_tool(settings: Settings) -> Tool:
                      "self-contained chunks (e.g. 'analyze the bottlenecks in folder "
                      "X', 'write the report section about Y', 'summarize file Z'). "
                      "Use when a job splits cleanly into parallel work — this is how "
-                     "you finish a big job N times faster instead of one long loop."),
+                     "you finish a big job N times faster instead of one long loop. "
+                     "role/verify behave exactly as in delegate_task."),
         input_schema={
             "type": "object",
             "properties": {
@@ -454,6 +573,10 @@ def make_parallel_tool(settings: Settings) -> Tool:
                                     "description": "Max seconds per sub-agent (default 600)"},
                 "auto_approve": {"type": "boolean",
                                  "description": "Auto-approve tool calls (default true)"},
+                "role": {"type": "string",
+                         "description": "'explore' | 'implement' | 'review' (default 'implement')"},
+                "verify": {"type": "boolean",
+                           "description": "Run py_compile/pytest on each result and report verdicts"},
             },
             "required": ["tasks"],
         },

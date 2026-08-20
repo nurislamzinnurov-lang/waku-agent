@@ -152,6 +152,8 @@ class Waku:
                             stream=stream,
                             stop_event=stop_event,
                             compact_model=self.settings.small_model,
+                            journal_home=self.settings.home,
+                            session_id=self.session.session_id,
                         )
                         if result.iterations < self.settings.max_iterations or not result.tool_calls:
                             break  # the model finished on its own — done

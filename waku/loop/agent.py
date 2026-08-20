@@ -28,6 +28,7 @@ from typing import Any
 
 import anthropic
 
+from waku.tools import context as ctx_tools
 from waku.tools.registry import ToolRegistry
 
 # Transient provider errors are retried with backoff (opencode's loop does the
@@ -97,6 +98,8 @@ def run_loop(
     stream: bool = False,
     stop_event: threading.Event | None = None,
     compact_model: str | None = None,
+    journal_home=None,
+    session_id: str | None = None,
 ) -> LoopResult:
     """Run one agent turn. `messages` is mutated in place — after the call it
     contains the full working memory of the turn (assistant thoughts, tool
@@ -138,6 +141,24 @@ def run_loop(
         # not JSON-serializable.
         return total_chars // 4
 
+    def _journal_facts() -> str:
+        # The fact ledger for this session (tool journal tail on disk) — the
+        # material Tier-1 compaction and grounded Tier-2 summaries use. Lives
+        # on disk, survives compaction, and the system prompt re-injects it
+        # every turn anyway; here it feeds the fold itself.
+        if not journal_home:
+            return ""
+        try:
+            from waku.ops.journal import tail as journal_tail
+            from waku.ops.tracing import current_session
+        except Exception:  # BLE001: never let the fold depend on journal plumbing
+            return ""
+        sid = session_id or current_session.get()
+        try:
+            return journal_tail(journal_home, sid, n=8)
+        except Exception:  # BLE001
+            return ""
+
     def _squeeze() -> None:
         # Tool results of earlier iterations are already seen by the model;
         # once we approach the context limit, compress the OLDEST results so
@@ -163,13 +184,16 @@ def run_loop(
         notify("ctx_squeeze", {"est_tokens": _est_tokens(), "limit": ctx_limit})
 
     def _compact() -> None:
-        # opencode's session.compact, ported: when even squeezed tool results
-        # don't fit the window, the OLDEST user/assistant turns are distilled
-        # into ONE compact summary block by a plain-text LLM call instead of
-        # trimming the context to a stunted tail that forgets the goal. The
-        # current turn's working memory (tool_use/tool_result pairing) stays
-        # intact — only history BEFORE the current user message is folded.
-        # Best-effort: a failed summary call must never kill the turn.
+        # opencode's session.compact, ported — and upgraded to Codex's TWO
+        # tiers. Tier 1: the on-disk fact journal (what tools REALLY did) can
+        # substitute for a summary — no LLM call at all (Codex CLI's
+        # "session memory compact": most auto-compactions take this path).
+        # Tier 2: if the journal can't cover the history, one plain LLM call
+        # distills the OLDEST turns into a summary block — grounded in the
+        # journal facts, so the fold reports what was DONE, not a plausible
+        # paraphrase (the confabulation-after-compact bug). The current turn's
+        # working memory (tool_use/tool_result pairing) stays intact — only
+        # history BEFORE the current user message is folded. Best-effort.
         nonlocal total_chars, _compacted
         if _compacted:
             return
@@ -197,6 +221,21 @@ def run_loop(
         body = "\n".join(text_parts)
         if len(body) < 2000:
             return  # not worth a call
+        # TIER 1 — journal-first, zero LLM calls: the fact ledger (tool journal
+        # tail) often covers everything the fold would summarize. It is ALREADY
+        # the faithful record; a summary would just paraphrase it worse.
+        facts = _journal_facts()
+        if len(facts) >= 400:
+            _compacted = True
+            removed = sum(len(str(m)) for m in messages[keep:boundary])
+            messages[keep:boundary] = [{"role": "user",
+                                        "content": "[сжатое содержание более ранних "
+                                                    "сообщений — Компакция по журналу фактов]\n"
+                                                    + facts}]
+            total_chars = total_chars - removed + len(str(messages[keep]))
+            notify("compact", {"tier": "journal", "kept": len(messages),
+                               "summary": facts[:200]})
+            return
         _stopped()
         try:
             with _PARALLEL:
@@ -206,7 +245,9 @@ def run_loop(
                     # flagship rates for every fold
                     model=compact_model or model, max_tokens=1024,
                     system=("Сожми историю диалога в короткую сводку: о чём говорили, "
-                            "что решено, что сделано. По-русски, 3-6 предложений, только факты."),
+                            "что решено, что сделано. По-русски, 3-6 предложений, "
+                            "только факты." + (f"\nФакты из журнала действий включи в сводку:\n{facts}"
+                                               if facts else "")),
                     messages=[{"role": "user", "content": body[:80_000]}],
                 )
             summary = "".join(b.text for b in resp.content if b.type == "text").strip()
@@ -219,7 +260,7 @@ def run_loop(
         messages[keep:boundary] = [{"role": "user",
                                     "content": f"[сжатое содержание более ранних сообщений]\n{summary}"}]
         total_chars = total_chars - removed + len(str(messages[keep]))
-        notify("compact", {"kept": len(messages), "summary": summary[:200]})
+        notify("compact", {"tier": "llm", "kept": len(messages), "summary": summary[:200]})
 
     def _call() -> Any:
         nonlocal can_stream  # a retry after a stream death goes plain-create
@@ -286,6 +327,11 @@ def run_loop(
     for iteration in range(1, max_iterations + 1):
         _stopped()  # Stop sets the flag → abort instantly at every boundary
         result.iterations = iteration
+        # Publish the live context snapshot for the model's context_status
+        # tool (thread-local: parallel chats never see each other's numbers).
+        ctx_tools.set_ctx(chars=total_chars, limit=ctx_limit,
+                          iteration=iteration, max_iterations=max_iterations,
+                          compacted=_compacted)
 
         # ---- reason: one LLM call with the current working memory
         response = None
@@ -412,6 +458,14 @@ def run_loop(
             )
         messages.append({"role": "user", "content": tool_results})
         total_chars += len(str(messages[-1]))
+
+        # PROACTIVE COMPACT (Codex: /compact at task boundaries, not at the
+        # wall): the model called compact_now → fold old turns at THIS natural
+        # boundary, before the window ever gets tight. Squeeze the cheap way
+        # first, then the two-tier fold (journal-first, LLM only as fallback).
+        if ctx_tools.consume_compact_request():
+            _squeeze()
+            _compact()  # self-gates on body size; journal tier avoids an LLM call
 
         # ---- anti-spin: the same call THREE times in a row means the model is
         # going in circles (a tool that silently returns nothing). ONE repeat
