@@ -12,6 +12,7 @@ A cheap model reads the unconsolidated chat log and produces:
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import date
 
 import anthropic
@@ -50,10 +51,31 @@ def consolidate_if_due(
     episodes: SqliteEpisodeStore,
 ) -> int:
     """Returns how many new facts were written (0 = not due or nothing worth keeping)."""
-    rows = conn.execute(
-        "SELECT id, role, content FROM chat_log WHERE consolidated = 0 "
-        "ORDER BY id DESC LIMIT ?", (MAX_ROWS,)
-    ).fetchall()
+    try:
+        rows = conn.execute(
+            "SELECT id, role, content FROM chat_log WHERE consolidated = 0 "
+            "ORDER BY id DESC LIMIT ?", (MAX_ROWS,)
+        ).fetchall()
+    except sqlite3.ProgrammingError:
+        # Cross-thread access: the connection was created in another thread
+        # (e.g. daemon _heavy thread in GUI). Open a fresh thread-local
+        # connection to the same database and use it for the whole run.
+        db_path = None
+        try:
+            db_path = conn.execute(
+                "SELECT file FROM pragma_database_list() WHERE name='main'"
+            ).fetchone()[0]
+        except Exception:
+            db_path = getattr(conn, "database", None)
+        if not db_path:
+            return 0  # can't recover without a path — leave for next time
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=10000")
+        rows = conn.execute(
+            "SELECT id, role, content FROM chat_log WHERE consolidated = 0 "
+            "ORDER BY id DESC LIMIT ?", (MAX_ROWS,)
+        ).fetchall()
     if len(rows) < every_n * 2:  # each exchange = 2 rows (user + assistant)
         return 0
     rows.sort(key=lambda r: r["id"])  # back to chronological for the prompt

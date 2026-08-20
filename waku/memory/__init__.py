@@ -170,12 +170,26 @@ class Memory:
         whiteboard's `~/.waku/MEMORY.md` box is literally real, and "your memory
         is a file you can open" is true. state.db stays the queryable source of
         truth; this file is a generated view, refreshed after each turn."""
-        facts = self.conn.execute(
-            "SELECT subject, content FROM facts ORDER BY subject, id"
-        ).fetchall()
-        eps = self.conn.execute(
-            "SELECT happened_at, summary FROM episodes ORDER BY happened_at DESC, id DESC"
-        ).fetchall()
+        try:
+            facts = self.conn.execute(
+                "SELECT subject, content FROM facts ORDER BY subject, id"
+            ).fetchall()
+            eps = self.conn.execute(
+                "SELECT happened_at, summary FROM episodes ORDER BY happened_at DESC, id DESC"
+            ).fetchall()
+        except sqlite3.ProgrammingError:
+            # Cross-thread: open a fresh read-only connection to the same db
+            import sqlite3 as _s3
+            db_path = self.settings.home / "state.db"
+            _ro = _s3.connect(str(db_path))
+            _ro.row_factory = sqlite3.Row
+            facts = _ro.execute(
+                "SELECT subject, content FROM facts ORDER BY subject, id"
+            ).fetchall()
+            eps = _ro.execute(
+                "SELECT happened_at, summary FROM episodes ORDER BY happened_at DESC, id DESC"
+            ).fetchall()
+            _ro.close()
         lines = [
             "# Waku memory",
             "",

@@ -1332,6 +1332,8 @@ async function post(url, body) {
 
 /* ------------------------------------------------------------ SSE */
 
+let sseRetryDelay;
+
 function connectSSE() {
   const es = new EventSource("/api/stream");
   es.onmessage = (e) => {
@@ -1339,7 +1341,13 @@ function connectSSE() {
     try { ev = JSON.parse(e.data); } catch (_) { return; }
     handle(ev);
   };
-  es.onerror = () => { es.close(); setTimeout(connectSSE, 2000); };
+  es.onopen = () => { sseRetryDelay = undefined; };
+  es.onerror = () => {
+    es.close();
+    if (sseRetryDelay === undefined) sseRetryDelay = 2000;
+    setTimeout(connectSSE, sseRetryDelay);
+    sseRetryDelay = Math.min(sseRetryDelay * 1.5, 15000);
+  };
 }
 
 function handle(ev) {
