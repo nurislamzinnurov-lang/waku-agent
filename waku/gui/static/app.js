@@ -22,7 +22,7 @@ const state = {
    message DOMs in RAM — past the cap the oldest items are dropped and the
    chat flag `dropped`, so reopening it reloads the tail from history. */
 const chatBuf = {};  // sid -> {items:[{kind,html|t|who|when}], stream:{full}|null, dropped}
-const CHAT_BUF_MAX = 4000;
+const CHAT_BUF_MAX = 200;
 
 function activeSid() { return state.session; }
 
@@ -889,7 +889,10 @@ $("#quick-model").addEventListener("change", () => {
 
 /* ---------------------------------------------------------- usage */
 
+let _luTimer = 0;
 async function loadUsage() {
+  if (_luTimer) return;
+  _luTimer = setTimeout(() => { _luTimer = 0; }, 5000);
   try {
     const r = await fetch("/api/usage");
     const u = await r.json();
@@ -1314,7 +1317,7 @@ function setBusy(sid, busy) {
     delete lastToolBySid[sid];
   }
   if (isActive(sid)) setBusyUI(sid);
-  if (!busy) refreshTasksMini();
+
 }
 
 async function post(url, body) {
@@ -1356,6 +1359,10 @@ function handle(ev) {
     case "busy":
       setBusy(sid, ev.busy);
       break;
+    case "pre_call":
+      lastToolBySid[sid] = "думает (шаг " + ev.iteration + "/" + ev.max_iterations + ")";
+      updateTypingDetail(sid, lastToolBySid[sid]);
+      break;
     case "text":
       streamTo(sid, ev.full);
       break;
@@ -1390,7 +1397,10 @@ function handle(ev) {
       if (isActive(sid)) addEvent("— стрим перезапущен (фолбэк), дописываю ответ…");
       break;
     case "gate":
-      break;  // noise in the chat; decisions live in traces
+      if (ev.decision === "skip") break;  // skip = instant, no status needed
+      lastToolBySid[sid] = "проверяю память…";
+      if (isActive(sid)) updateStatusLine(sid);
+      break;
     case "consolidation":
       addItemTo(sid, { kind: "event", html: `— память · консолидировано фактов: ${ev.new_facts}` });
       break;
@@ -1423,7 +1433,6 @@ function handle(ev) {
     case "sessions":
       state.sessions = ev.sessions || [];
       renderSessions();
-      loadUsage();
       break;
     case "session_changed":
       loadState();
@@ -1472,7 +1481,11 @@ function handle(ev) {
 
 let _askId = null;
 
+let _caLast = 0;
 function checkAsk() {
+  const now = Date.now();
+  if (now - _caLast < 2000) return;
+  _caLast = now;
   fetch("/api/ask")
     .then((r) => r.json())
     .then((a) => {

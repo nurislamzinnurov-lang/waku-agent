@@ -39,7 +39,7 @@ DEFAULT_PERSONALITY = """\
 
 _PERSONALITY_CACHE: dict = {"mtime": 0, "size": -1, "text": ""}
 
-_MEMORY_TAIL_CHARS = 10_000
+_MEMORY_TAIL_CHARS = 5_000
 _MEMORY_MAX_FILE = 200_000
 _LOCK = threading.Lock()
 

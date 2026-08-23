@@ -269,7 +269,7 @@ def run_loop(
             # one observer ping before the network call: a Stop pressed while
             # the model is still thinking aborts instantly instead of waiting
             # for the first token (or a 120s non-stream fallback)
-            notify("pre_call", {})
+            notify("pre_call", {"iteration": iteration, "max_iterations": max_iterations})
             # Transient errors (429/5xx/timeouts) are retried with exponential
             # backoff + jitter — the opencode loop's retry policy: a rate
             # limit or a 502 is temporary, the next attempt often succeeds.

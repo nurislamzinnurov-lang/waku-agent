@@ -5,12 +5,31 @@ one enormous answer, and marks steps off as it works. State lives in
 from __future__ import annotations
 
 import json
+import subprocess  # noqa: S404 — intentional: playing a local sound file
 from datetime import datetime
 from pathlib import Path
 
 from waku.tools.registry import Tool
 
 _TASKS_FILE = "tasks.json"
+
+# Sound notification for task completion
+_DONE_SOUND = r"C:\Users\1-PC\Downloads\done_notif.wav"
+
+
+def _play_done_sound():
+    """Play the done-notification WAV via a short PowerShell subprocess (non-blocking)."""
+    import os
+    if not os.path.exists(_DONE_SOUND):
+        return
+    try:
+        subprocess.Popen(  # noqa: S603, S607 — trusted local path
+            ["powershell", "-c",
+             f"(New-Object Media.SoundPlayer '{_DONE_SOUND}').PlaySync()"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0)
+    except Exception:
+        pass  # silent — sound is optional
 
 
 def _load(home: Path) -> list[dict]:
@@ -78,6 +97,9 @@ def make_tools(home: Path) -> list[Tool]:
         if status:
             target["status"] = status
         _save(home, tasks)
+        # Play done sound when task completes
+        if status == "done":
+            _play_done_sound()
         return f"задача #{tid} — {target['title'][:80]} ({status or 'без изменений'})"
 
     def list_tasks() -> str:

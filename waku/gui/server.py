@@ -353,6 +353,9 @@ def _run_turn(sid: str, user: str) -> None:
             # of waiting for the provider to answer or time out
             with _lock:
                 _STREAMS[sid] = ev.get("stream")
+        elif kind == "pre_call":
+            push("pre_call", sid=sid, iteration=ev.get("iteration", 1),
+                 max_iterations=ev.get("max_iterations", 10))
 
     try:
         threading.Thread(target=watchdog, daemon=True).start()

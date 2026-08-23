@@ -293,7 +293,7 @@ class OpenAICompatClient:
                     if extra:
                         call["extra_content"] = extra
                     calls.append(call)
-                entry: dict = {"role": "assistant", "content": text or None}
+                entry: dict = {"role": "assistant", "content": text}
                 if calls:
                     entry["tool_calls"] = calls
                 oai_messages.append(entry)
@@ -304,7 +304,7 @@ class OpenAICompatClient:
                         oai_messages.append({
                             "role": "tool",
                             "tool_call_id": block["tool_use_id"],
-                            "content": block["content"],
+                            "content": block["content"] or "",
                         })
 
         kwargs: dict = {"model": model, "messages": oai_messages,

@@ -72,6 +72,19 @@ class Memory:
     def gated_retrieve(self, message: str, notify=None) -> str:
         if not self._memory_nonempty():
             return ""
+        # Short chitchat (under ~120 chars) without memory-relevant keywords
+        # skips the gate call entirely — a 2-5s LLM round-trip just to hear
+        # "no, don't retrieve" was the #1 latency killer on simple replies.
+        _GATE_KEYWORDS = frozenset((
+            "помни", "вспомн", "запомн", "когда", "где", "какой", "какая",
+            "что за", "кто это", "проект", "задач", "план", "встреч",
+            "напомн", "сохрани", "remember", "schedule", "meeting",
+            "deadline", "дедлайн", " alex", "алекс", "наставник",
+        ))
+        if len(message) < 120 and not any(k in message.lower() for k in _GATE_KEYWORDS):
+            if notify:
+                notify("gate", {"decision": "skip", "reason": "короткое сообщение — gate пропущен"})
+            return ""
         retrieve, query, reason = retrieval_gate.should_retrieve(
             self.client, self.settings.small_model, message
         )

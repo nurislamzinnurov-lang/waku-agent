@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 
 _LOCK = threading.Lock()
-_TAIL = 60
+_TAIL = 25
 _MAX_ENTRY = 300
 _MAX_FILE = 200_000
 
