@@ -7,34 +7,34 @@
 
 :root {
   /* canvas */
-  --bg: #faf9f5;
-  --bg-soft: #f4f1e8;
-  --panel: #ffffff;
-  --element: #efece2;
-  --hover: #ece8db;
+  --bg: #0f0f0e;
+  --bg-soft: #171716;
+  --panel: #1b1b19;
+  --element: #242420;
+  --hover: #2d2c27;
   /* ink */
-  --text: #1f1e1a;
-  --muted: #6e6b5e;
+  --text: #ecebe3;
+  --muted: #98948a;
   /* accent */
   --primary: #d97757;
   --primary-hover: #c2603f;
   --secondary: #4a7dc9;
   --accent: #d97757;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(217, 119, 87, 0.09);
+  --accent-soft: rgba(217, 119, 87, 0.14);
   /* lines */
-  --border: #e8e5da;
-  --border-active: #d3cfc0;
+  --border: #2a2a26;
+  --border-active: #403f39;
   /* status */
-  --success: #17825a;
-  --error: #c0392e;
-  --warning: #a97a12;
+  --success: #46c78c;
+  --error: #ef6b5e;
+  --warning: #e0b341;
   /* shape */
   --radius: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
-  --shadow: 0 6px 24px rgba(31, 30, 26, 0.09);
-  --shadow-sm: 0 1px 2px rgba(31, 30, 26, 0.05);
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.42);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
   --focus-ring: #d97757;
   /* type */
   --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
@@ -44,7 +44,7 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { color-scheme: light; }
+html { color-scheme: dark; }
 html, body { height: 100%; }
 
 body {
@@ -65,7 +65,7 @@ body {
 
 ::selection { background: rgba(217, 119, 87, 0.18); }
 
-#app { display: flex; height: 100%; }
+#app { display: flex; height: 100%; background: var(--bg); }
 
 .hidden { display: none !important; }
 .spacer { flex: 1; }
@@ -225,18 +225,18 @@ body {
   flex-direction: column;
   min-width: 0;
   position: relative;
-  background: var(--panel);
+  background: transparent;
 }
 
 #tabs {
   display: flex;
   align-items: center;
-  gap: 3px;
-  margin: 10px 16px 0;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
+  gap: 2px;
+  margin: 12px 20px 0;
+  padding: 0;
+  border: none;
+  border-bottom: none;
+  background: transparent;
   width: fit-content;
   max-width: calc(100% - 32px);
   overflow-x: auto;
@@ -526,7 +526,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 5px;
   padding: 1px 5px;
-  color: #9a5b3f;
+  color: #dfa27f;
 }
 .msg-body pre {
   background: #26251f;
@@ -1005,7 +1005,8 @@ body {
   z-index: 60;
 }
 .toast {
-  background: #26251f;
+  background: #23221d;
+  border: 1px solid #3a3933;
   color: #f0ede3;
   border-radius: 12px;
   padding: 10px 16px;
@@ -1053,12 +1054,12 @@ body {
 
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-thumb {
-  background: #d9d5c8;
+  background: #35342f;
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
-::-webkit-scrollbar-thumb:hover { background: #c6c1b0; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #47453e; background-clip: content-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ============================== MOTION PREFS */
