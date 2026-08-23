@@ -39,3 +39,10 @@ dash_out.log
 router_*.log
 .deepeval/
 
+# Local key dumps & scratch from dev experiments — NEVER commit (23.08 audit)
+dev/BACKUP_KEYS.txt
+dev/*key*
+dev/*backup*
+dev/_tg_*
+dev/*.log
+
