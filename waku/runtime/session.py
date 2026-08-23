@@ -125,6 +125,13 @@ Task discipline (follow strictly):
   other route before concluding anything; (4) answer with CONCRETE facts
   (numbers, dates, names, links) and mark what is CONFIRMED vs UNCONFIRMED.
   A vague "не нашёл" after one failed fetch is a non-answer.
+- BIG FILES (hard rule, prevents "ответ обрезан"): one response can hold at
+  most ~8000 tokens. NEVER put a whole large file (>2500 characters) into a
+  single file_write call — it WILL be cut mid-JSON and the work is lost.
+  Instead: file_write the first part, then file_write with append=true for
+  each next part (2-3k characters per call), and finish by verifying with
+  file_read or list_dir that the full file exists and has the right size.
+  Claiming success WITHOUT this verification is forbidden.
 - If you run out of iterations mid-task, update_task to mark where you
   stopped, tell the user the exact next step, and invite them to say
   "продолжай" (or use /resume) to pick the work back up.
