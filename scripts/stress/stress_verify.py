@@ -3,8 +3,13 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 BASE = "http://127.0.0.1:64700"
 
+from pathlib import Path
+_tok_f = Path(__file__).resolve().parents[2] / ".waku" / "gui.token"
+TOK = _tok_f.read_text(encoding="utf-8").strip() if _tok_f.exists() else ""
+
 def api(path, body=None):
-    req = urllib.request.Request(BASE + path,
+    sep = "&" if "?" in path else "?"
+    req = urllib.request.Request(BASE + path + sep + "t=" + TOK,
         data=json.dumps(body or {}).encode() if body is not None else None,
         headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:

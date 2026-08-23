@@ -1480,3 +1480,83 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-active); }
 ::-webkit-scrollbar-track { background: transparent; }
+/* ---------------------------------------------- monitor (sessions grid) */
+
+#pane-monitor { overflow-y: auto; }
+
+.mon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+  padding: 4px 20px 20px;
+}
+
+.mon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, transform .05s;
+}
+
+.mon-card:hover { background: var(--bg-soft); border-color: var(--border-active); }
+.mon-card:active { transform: scale(0.99); }
+.mon-card.current { border-color: var(--primary); }
+.mon-card.busy { border-color: var(--success); }
+
+.mon-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mon-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--border-active); flex-shrink: 0;
+}
+.mon-card.busy .mon-dot {
+  background: var(--success);
+  animation: mon-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mon-pulse {
+  0%, 100% { opacity: 1; } 50% { opacity: .3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mon-card.busy .mon-dot { animation: none; }
+}
+
+.mon-title {
+  flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 600; font-size: 13px;
+}
+.mon-when { color: var(--muted); font-size: 11px; flex-shrink: 0; }
+
+.mon-preview {
+  color: var(--muted); font-size: 12px; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden; min-height: 3em;
+}
+.mon-card.busy .mon-preview { color: var(--text); }
+
+.mon-typing { display: inline-flex; align-items: center; gap: 3px; }
+.mon-typing i {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--primary);
+  animation: mon-bounce 1s infinite;
+}
+.mon-typing i:nth-child(2) { animation-delay: .15s; }
+.mon-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes mon-bounce {
+  0%, 100% { opacity: .25; } 50% { opacity: 1; }
+}
+
+.mon-foot {
+  display: flex; justify-content: space-between;
+  color: var(--muted); font-size: 11px;
+  border-top: 1px solid var(--border);
+  padding-top: 7px; margin-top: auto;
+}
+.mon-card.busy .mon-foot span:first-child { color: var(--success); }

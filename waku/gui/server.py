@@ -6,8 +6,12 @@ agent status, ops output) on one SSE stream. The only new dependency for the
 whole GUI is pywebview itself (the window shell); everything in here is
 http.server — same constraint as waku/gateway/whatsapp.py.
 
-API surface (all JSON except / and /static/*):
+API surface (all JSON except / and /static/*). EVERY /api/* call requires the
+per-boot loopback token (?t=... or X-GORD-Token header; the window gets it in
+its URL, scripts read .waku/gui.token) — no auth, and any open browser tab
+could drive /api/term (23.08 audit):
   GET  /api/state                -> {busy, session, sessions, agents, model…}
+  GET  /api/monitor              -> per-session cards: busy, live stream, last reply
   GET  /api/stream               -> SSE: turn_start/text/tool/gate/consolidation/
                                      stream_fallback/done/stopped/error/busy/
                                      sessions/agent/op_line/op_done/model_changed/
@@ -35,6 +39,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import subprocess
 import threading
 import time
@@ -82,6 +87,14 @@ _check_progress = {"running": False, "done": 0, "total": 0, "up": 0}
 
 _HTML_DIR = Path(__file__).parent / "static"
 _ENV_PATH = Path(".env").resolve()
+
+# Loopback auth (23.08 audit): the API executes shell commands and holds the
+# key vault, so ANY local process — or any open browser tab (drive-by CSRF,
+# no CORS protection on localhost) — must not be able to call it. A random
+# token is minted per boot, handed to the window via the URL (?t=...) and
+# mirrored to .waku/gui.token so scripts/bat files can read it.
+_AUTH_TOKEN = ""
+_PORT = 0
 
 
 def _gui_log(line: str) -> None:
@@ -183,6 +196,56 @@ def _sessions_payload() -> list[dict]:
         if sid in known:
             del _PENDING_TITLES[sid]  # the DB row now owns this chat
     return pending + out
+
+
+def _monitor_payload() -> list[dict]:
+    """Монитор сессий (вкладка «Сессии»): одна карточка на чат — статус,
+    последний реплай/живой стрим, счётчик сообщений. Собирается из тех же
+    источников, что и сайдбар, плюс _BUSY/_LIVE — без новых походов в LLM."""
+    titles = _titles()
+    now = datetime.now()
+    with _lock:
+        busy_map = dict(_BUSY)
+        live_map = dict(_LIVE)
+        current_sid = _waku.session.session_id
+    out = []
+    for s in _waku.memory.list_sessions():
+        sid = s["id"]
+        busy = bool(busy_map.get(sid))
+        live = live_map.get(sid) if busy else None
+        last_at = s["last_at"] or ""
+        preview = ""
+        who = ""
+        if live:
+            preview, who = live, "gord"
+        else:
+            try:
+                row = _waku.conn.execute(
+                    "SELECT role, content FROM chat_log WHERE session_id = ? "
+                    "ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
+                if row is not None:
+                    who = row["role"]
+                    preview = str(row["content"] or "")
+            except Exception:  # BLE001 — карточка без превью лучше упавшего API
+                pass
+        preview = " ".join(preview.split())
+        if len(preview) > 160:
+            preview = preview[:157] + "…"
+        out.append({
+            "id": sid,
+            "title": titles.get(sid) or _short_title(sid),
+            "when": _fmt_when(last_at, now), "last_at": last_at,
+            "count": s["messages"], "busy": busy, "live": bool(live),
+            "who": who, "preview": preview,
+            "current": sid == current_sid,
+        })
+    for sid, t in _PENDING_TITLES.items():
+        if all(c["id"] != sid for c in out):
+            out.append({"id": sid, "title": t, "when": "сейчас", "last_at": "",
+                        "count": 0, "busy": bool(busy_map.get(sid)),
+                        "live": False, "who": "user",
+                        "preview": t, "current": sid == current_sid})
+    return out
 
 
 def _render_tool(ev: dict) -> dict:
@@ -397,7 +460,10 @@ def _run_turn(sid: str, user: str) -> None:
                     _BUSY[sid] = False
                 _STREAMS.pop(sid, None)
                 _TURN_IDS.pop(sid, None)
-            _LIVE.pop(sid, None)  # turn over: history has the finished row pair
+                # Same ownership rule as busy: a dying hard-stopped worker
+                # must not erase the live buffer of a turn that already
+                # replaced it on this session (23.08 audit race).
+                _LIVE.pop(sid, None)  # turn over: history has the finished row pair
         if mine and not hard:
             push("busy", sid=sid, busy=False)
         try:
@@ -1198,6 +1264,28 @@ class Handler(BaseHTTPRequestHandler):
             pass
         return True
 
+    # -- auth -------------------------------------------------------
+    def _authed(self) -> bool:
+        """Token check for every /api/* call: ?t= (SSE/EventSource can't set
+        headers) or the X-GORD-Token header. Static files stay open — they
+        carry no data."""
+        tok = ""
+        try:
+            tok = (parse_qs(urlparse(self.path).query).get("t") or [""])[0]
+        except Exception:  # BLE001
+            pass
+        tok = tok or (self.headers.get("X-GORD-Token") or "")
+        return bool(_AUTH_TOKEN) and tok == _AUTH_TOKEN
+
+    def _origin_ok(self) -> bool:
+        """CSRF belt-and-braces: a browser POST always carries Origin; only
+        our own loopback origin is accepted. Non-browser clients (curl, bat
+        health checks) send no Origin and pass."""
+        o = (self.headers.get("Origin") or "").strip()
+        if not o:
+            return True
+        return o in (f"http://127.0.0.1:{_PORT}", f"http://localhost:{_PORT}")
+
     # -- SSE --------------------------------------------------------
     def _sse(self) -> None:
         self.send_response(200)
@@ -1222,6 +1310,14 @@ class Handler(BaseHTTPRequestHandler):
     # -- routes -----------------------------------------------------
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if path.startswith("/api/"):
+            if not self._authed():
+                _gui_log(f"auth: rejected GET {path} from {self.headers.get('Host')}")
+                self._json({"ok": False, "error": "unauthorized"}, code=401)
+                return
+            if not self._origin_ok():
+                self._json({"ok": False, "error": "bad origin"}, code=403)
+                return
         if path == "/":
             self._file("index.html")
         elif path.startswith("/static/"):
@@ -1243,6 +1339,9 @@ class Handler(BaseHTTPRequestHandler):
             })
         elif path == "/api/health":
             self._json(_health_payload())
+        elif path == "/api/monitor":
+            self._json({"sessions": _monitor_payload(),
+                        "model": _settings.model, "provider": _settings.provider})
         elif path == "/api/model":
             self._json(_model_payload())
         elif path == "/api/key":
@@ -1290,6 +1389,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if not self._authed() or not self._origin_ok():
+            _gui_log(f"auth: rejected POST {path} origin={self.headers.get('Origin')}")
+            self._json({"ok": False, "error": "unauthorized"}, code=401)
+            return
         body = self._body()
         if path == "/api/chat":
             text = (body.get("text") or "").strip()
@@ -1482,17 +1585,30 @@ def start(settings, waku) -> str:
         except Exception:  # BLE001
             pass
 
-    global _waku, _settings, _httpd, _TITLES_FILE
+    global _waku, _settings, _httpd, _TITLES_FILE, _AUTH_TOKEN, _PORT
     if threading.excepthook is threading.__excepthook__:
         threading.excepthook = _excepthook
     _waku = waku
     _settings = settings
     _TITLES_FILE = settings.home / "session_titles.json"
     _agents_data = _load(settings)
+    # Loopback auth: random per boot unless pinned via WAKU_GUI_TOKEN (tests,
+    # scripts). Mirrored to .waku/gui.token so gord-restart.bat / curl can
+    # read the CURRENT token without scraping the log.
+    _AUTH_TOKEN = os.getenv("WAKU_GUI_TOKEN") or secrets.token_urlsafe(24)
+    try:
+        tok_file = settings.ensure_home() / "gui.token"
+        tok_file.write_text(_AUTH_TOKEN, encoding="utf-8")
+        try:
+            os.chmod(tok_file, 0o600)
+        except OSError:
+            pass
+    except Exception as exc:  # BLE001 — window still works over loopback+origin
+        _gui_log(f"auth: cannot write gui.token: {exc}")
     _httpd = ThreadingHTTPServer(("127.0.0.1", _pick_port()), Handler)
     threading.Thread(target=_httpd.serve_forever, daemon=True).start()
-    port = _httpd.server_address[1]
-    return f"http://127.0.0.1:{port}/"
+    _PORT = _httpd.server_address[1]
+    return f"http://127.0.0.1:{_PORT}/?t={_AUTH_TOKEN}"
 
 
 def shutdown() -> None:

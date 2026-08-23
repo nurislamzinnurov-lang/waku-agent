@@ -420,3 +420,127 @@ def test_ask_payload_round_trip(tmp_path, monkeypatch):
     assert again.load(home)["status"] == "answered"
     assert "Python" in again.prompt_block(home)
     assert again.prompt_block(home) == ""  # injected exactly once
+
+# -------------------------------------------------- loopback auth (23.08)
+
+def _fake_handler(path="", headers=None):
+    """A Handler shell with just the attributes _authed/_origin_ok read."""
+    h = object.__new__(server.Handler)
+    h.path = path
+    h.headers = headers or {}
+    return h
+
+
+def test_auth_rejects_missing_or_wrong_token(monkeypatch):
+    monkeypatch.setattr(server, "_AUTH_TOKEN", "sekrit")
+    monkeypatch.setattr(server, "_PORT", 64700)
+    assert server.Handler._authed(_fake_handler("/api/health")) is False
+    assert server.Handler._authed(_fake_handler("/api/health?t=wrong")) is False
+    assert server.Handler._authed(
+        _fake_handler("/api/health?t=sekrit")) is True
+    assert server.Handler._authed(
+        _fake_handler("/api/health", {"X-GORD-Token": "sekrit"})) is True
+
+
+def test_auth_disabled_without_token_means_open_loopback(monkeypatch):
+    # boot path always mints a token; empty token = tests/legacy, fail-open
+    # only for local static files — /api still requires a non-empty match.
+    monkeypatch.setattr(server, "_AUTH_TOKEN", "")
+    assert server.Handler._authed(_fake_handler("/api/health?t=x")) is False
+
+
+def test_origin_check_blocks_cross_origin_posts(monkeypatch):
+    monkeypatch.setattr(server, "_PORT", 64700)
+    ok = _fake_handler("/api/chat", {"Origin": "http://127.0.0.1:64700"})
+    evil = _fake_handler("/api/chat", {"Origin": "http://evil.example"})
+    curl = _fake_handler("/api/chat")  # no Origin (curl/bat health checks)
+    assert server.Handler._origin_ok(ok) is True
+    assert server.Handler._origin_ok(evil) is False
+    assert server.Handler._origin_ok(curl) is True
+
+
+# ------------------------------------------------------ monitor payload
+
+class _MonRow:
+    def __init__(self, d):
+        self._d = d
+
+    def __getitem__(self, k):
+        return self._d[k]
+
+
+class _MonConn:
+    """execute(sql) -> count rows; execute(sql, params) -> last message."""
+
+    def __init__(self, previews):
+        self.previews = previews  # sid -> (role, content)
+
+    def execute(self, sql, params=()):
+        if params:
+            role, content = self.previews.get(params[0], ("", ""))
+            return type("R", (), {"fetchone": lambda s: _MonRow(
+                {"role": role, "content": content})})()
+        raise AssertionError("unexpected query")
+
+
+class _MonMemory:
+    def __init__(self, sessions):
+        self._s = sessions
+
+    def list_sessions(self):
+        return self._s
+
+
+def test_monitor_payload_reports_busy_live_and_preview(monkeypatch):
+    app = type("W", (), {})()
+    app.conn = _MonConn({
+        "sid-a": ("assistant", "первый ответ  " * 40),  # long -> trimmed
+        "sid-b": ("user", "вопрос юзера"),
+    })
+    app.memory = _MonMemory([
+        {"id": "sid-a", "title": "(empty)", "last_at": "2026-08-23 10:00:00",
+         "messages": 4},
+        {"id": "sid-b", "title": "(empty)", "last_at": "2026-08-23 11:00:00",
+         "messages": 2},
+    ])
+    app.session = type("S", (), {"session_id": "sid-a"})()
+    old = (server._waku, server._titles_cache)
+    server._waku = app
+    monkeypatch.setattr(server, "_TITLES_FILE", None)
+    with server._lock:
+        server._BUSY.clear()
+        server._BUSY["sid-b"] = True
+        server._LIVE.clear()
+        server._LIVE["sid-b"] = "стрим идёт прямо сейчас"
+    try:
+        rows = server._monitor_payload()
+        by_id = {r["id"]: r for r in rows}
+        a, b = by_id["sid-a"], by_id["sid-b"]
+        assert a["busy"] is False and a["count"] == 4
+        assert a["preview"].startswith("первый ответ") and len(a["preview"]) <= 160
+        assert a["who"] == "assistant"
+        assert b["busy"] is True and b["live"] is True
+        assert b["preview"] == "стрим идёт прямо сейчас"  # live stream wins
+    finally:
+        server._waku = old[0]
+        server._titles_cache.clear()
+        with server._lock:
+            server._BUSY.clear()
+            server._LIVE.clear()
+
+
+def test_pending_session_appears_in_monitor_before_first_row():
+    app = type("W", (), {})()
+    app.conn = _MonConn({})
+    app.memory = _MonMemory([])
+    app.session = type("S", (), {"session_id": "default"})()
+    old_waku = server._waku
+    server._waku = app
+    server._PENDING_TITLES["brand-new"] = "только что задан"
+    try:
+        rows = server._monitor_payload()
+        row = next(r for r in rows if r["id"] == "brand-new")
+        assert row["title"] == "только что задан" and row["who"] == "user"
+    finally:
+        server._waku = old_waku
+        server._PENDING_TITLES.pop("brand-new", None)

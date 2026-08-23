@@ -107,19 +107,25 @@ def test_delegate_task_invokes_pi_print_mode(tmp_path, monkeypatch):
 
 def test_delegate_runs_pi_on_the_calling_model(tmp_path, monkeypatch):
     """The sub-agent codes with the loop's OWN brain — delegate_task passes this
-    model's provider/model/key to pi, so a per-model race actually compares
-    models (kimi's pi uses kimi, opus's pi uses opus)."""
+    model's provider/model to pi and the KEY VIA ENV (never argv: a command
+    line is world-readable on the machine and used to land in transcripts)."""
     record = {}
     monkeypatch.setenv("WAKU_DELEGATE_ENGINE", "pi")
     monkeypatch.setattr(experimental.shutil, "which", lambda _: "/fake/bin/pi")
     monkeypatch.setattr(experimental.subprocess, "run", fake_run(record))
-    monkeypatch.setenv("MOONSHOT_API_KEY", "k")
+    monkeypatch.setenv("MOONSHOT_API_KEY", "test-key-12345")
     tool = experimental.make_delegate_tool(Settings(home=tmp_path, provider="kimi", model="kimi-k3"))
     tool.fn(task="write fizzbuzz")
     argv = record["argv"]
     assert "--provider" in argv and "moonshotai" in argv    # kimi -> pi's moonshotai
     assert "--model" in argv and "kimi-k3" in argv
-    assert "--api-key" in argv
+    assert "--api-key" not in argv                          # no key on the command line
+    env = record["kwargs"].get("env") or {}
+    assert env.get("MOONSHOT_API_KEY") == "test-key-12345"
+    # and the transcript never contains it either
+    logs = list((tmp_path / "outbox").glob("delegate-*.log"))
+    if logs:
+        assert "test-key-12345" not in logs[0].read_text()
 
 
 def test_delegate_without_pi_returns_install_hint(tmp_path, monkeypatch):
@@ -242,20 +248,21 @@ def test_delegate_role_banner_and_model(tmp_path, monkeypatch):
     over the generic WAKU_DELEGATE_MODEL."""
     monkeypatch.setenv("WAKU_DELEGATE_MODEL", "glm-5.2")
     monkeypatch.setenv("WAKU_DELEGATE_MODEL_REVIEW", "claude-sonnet")
-    cmd, fmt = experimental._build_cmd(
+    cmd, fmt, env = experimental._build_cmd(
         "opencode", "/fake/opencode", "check the auth flow", tmp_path, 60,
         Settings(home=tmp_path), auto_approve=True, role="review")
     task_text = cmd[-1]
     assert "РОЛЬ: review" in task_text
     assert "--model" in cmd and cmd[cmd.index("--model") + 1] == "claude-sonnet"
+    assert env == {}  # opencode uses its own auth — no key passthrough
     # explore falls back to the generic env when its own is unset
-    cmd2, _ = experimental._build_cmd(
+    cmd2, _, _ = experimental._build_cmd(
         "opencode", "/fake/opencode", "map this codebase", tmp_path, 60,
         Settings(home=tmp_path), auto_approve=True, role="explore")
     assert "РОЛЬ: explore" in cmd2[-1]
     assert cmd2[cmd2.index("--model") + 1] == "glm-5.2"
     # an unknown role degrades to implement, never crashes
-    cmd3, _ = experimental._build_cmd(
+    cmd3, _, _ = experimental._build_cmd(
         "opencode", "/fake/opencode", "x", tmp_path, 60,
         Settings(home=tmp_path), auto_approve=True, role="bogus")
     assert "РОЛЬ: implement" in cmd3[-1]

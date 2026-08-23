@@ -5,6 +5,22 @@
 
 const $ = (sel) => document.querySelector(sel);
 
+/* Loopback auth (23.08 audit): the backend mints a per-boot token and hands
+   it to us via ?t= in the window URL. Every /api call must carry it — wrap
+   fetch once so all existing call sites stay untouched, and append it to
+   the EventSource URL too (EventSource cannot set headers). */
+const AUTH = new URLSearchParams(location.search).get("t") || "";
+const authQ = () => (AUTH ? "t=" + encodeURIComponent(AUTH) : "");
+const _origFetch = window.fetch.bind(window);
+window.fetch = function (input, init) {
+  try {
+    if (typeof input === "string" && input.startsWith("/api/") && !input.includes("t=")) {
+      input = input + (input.includes("?") ? "&" : "?") + authQ();
+    }
+  } catch (_) { /* never break a request over the wrapper */ }
+  return _origFetch(input, init);
+};
+
 const state = {
   busySessions: {},  // sid -> bool: a turn is running in that chat
   session: "",
@@ -48,6 +64,7 @@ document.querySelectorAll(".tab").forEach((tab) => {
     tab.classList.add("active");
     $("#pane-" + tab.dataset.tab).classList.add("active");
     if (tab.dataset.tab === "memory") loadMemory();
+    if (tab.dataset.tab === "monitor") loadMonitor();
     if (tab.dataset.tab === "tasks") loadTasks();
     if (tab.dataset.tab === "skills") loadSkills();
     if (tab.dataset.tab === "settings") loadModelInfo();
@@ -1320,6 +1337,58 @@ function setBusy(sid, busy) {
 
 }
 
+/* --------------------------------------------------------- monitor */
+
+let _monBusy = false;
+
+async function loadMonitor() {
+  if (_monBusy) return;
+  _monBusy = true;
+  try {
+    const r = await fetch("/api/monitor");
+    const data = await r.json();
+    renderMonitor(data.sessions || [], data.model || "", data.provider || "");
+  } catch (_) {}
+  _monBusy = false;
+}
+
+function renderMonitor(rows, model, provider) {
+  const grid = $("#mon-grid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  rows.forEach((s) => {
+    const card = document.createElement("button");
+    card.className = "mon-card" + (s.busy ? " busy" : "") + (s.current ? " current" : "");
+    card.title = "открыть чат";
+    const who = s.who === "user" ? "ты" : "GORD";
+    const preview = s.busy
+      ? `<span class="mon-typing"><i></i><i></i><i></i> работает…</span>`
+      : esc(s.preview || "пусто");
+    card.innerHTML =
+      `<div class="mon-head">` +
+      `<span class="mon-dot"></span>` +
+      `<span class="mon-title">${esc(s.title)}</span>` +
+      `<span class="mon-when">${esc(s.when)}</span>` +
+      `</div>` +
+      `<div class="mon-preview">${preview}</div>` +
+      `<div class="mon-foot"><span>${s.busy ? "работает" : "спит"}</span>` +
+      `<span>${who} · ${s.count} сообщ.</span></div>`;
+    card.addEventListener("click", async () => {
+      document.querySelector('[data-tab="chat"]').click();
+      openSession(s.id);
+    });
+    grid.appendChild(card);
+  });
+  if (!rows.length) {
+    grid.innerHTML = '<div class="empty-hint">чатов ещё нет — напиши что-нибудь в Чате</div>';
+  }
+}
+
+/* live refresh while the tab is open; one fetch at a time */
+setInterval(() => {
+  if ($("#pane-monitor") && $("#pane-monitor").classList.contains("active")) loadMonitor();
+}, 3000);
+
 async function post(url, body) {
   try {
     const r = await fetch(url, {
@@ -1338,13 +1407,19 @@ async function post(url, body) {
 let sseRetryDelay;
 
 function connectSSE() {
-  const es = new EventSource("/api/stream");
+  const es = new EventSource("/api/stream" + (AUTH ? "?" + authQ() : ""));
   es.onmessage = (e) => {
     let ev;
     try { ev = JSON.parse(e.data); } catch (_) { return; }
     handle(ev);
   };
-  es.onopen = () => { sseRetryDelay = undefined; };
+  es.onopen = () => {
+    sseRetryDelay = undefined;
+    // Resync after ANY (re)connect: events missed during the gap are gone
+    // forever — without this a "GORD печатает" indicator could stick or a
+    // done/error state never arrive. /api/state restores the truth.
+    loadState();
+  };
   es.onerror = () => {
     es.close();
     if (sseRetryDelay === undefined) sseRetryDelay = 2000;

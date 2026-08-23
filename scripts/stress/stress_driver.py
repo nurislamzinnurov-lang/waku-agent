@@ -72,7 +72,10 @@ TASKS = {
 
 
 def api(path: str, body: dict | None = None, ok_check: bool = True) -> dict:
-    req = urllib.request.Request(BASE + path,
+    tok_f = Path(__file__).resolve().parents[2] / ".waku" / "gui.token"
+    tok = tok_f.read_text(encoding="utf-8").strip() if tok_f.exists() else ""
+    sep = "&" if "?" in path else "?"
+    req = urllib.request.Request(BASE + path + sep + "t=" + tok,
                                  data=json.dumps(body or {}).encode() if body is not None else None,
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:

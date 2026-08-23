@@ -153,6 +153,39 @@ def test_three_parallel_chats_keep_their_own_answers(parallel_env):
     assert {e["sid"] for e in done} == set(questions)
 
 
+def test_six_sessions_stress_isolation(parallel_env):
+    """СТРЕСС: 6 сессий одновременно (реальный сценарий «5+ чатов на спокухе»).
+    Каждая получает свой эхо-ответ, busy везде сбрасывается, done ровно 6,
+    и ни один sid не перепутался."""
+    app = parallel_env
+    sids = [f"stress-{i}" for i in range(6)]
+    questions = {sid: f"вопрос-{sid[-1]}" for sid in sids}
+    threads = [threading.Thread(target=server._run_turn,
+                                args=(sid, questions[sid]), daemon=True)
+               for sid in sids]
+    for t in threads:
+        t.start()
+        time.sleep(0.05)  # лёгкий стаггер как при живых кликах в UI
+    for t in threads:
+        t.join(timeout=60)
+    time.sleep(0.2)
+
+    rows = app.conn.execute(
+        "SELECT session_id, role, content FROM chat_log ORDER BY session_id, id"
+    ).fetchall()
+    for sid in sids:
+        pair = [r for r in rows if r["session_id"] == sid]
+        replies = [r["content"] for r in pair if r["role"] == "assistant"]
+        assert replies == [f"ЭХО:{questions[sid]}"], f"{sid}: {replies[:1]!r}"
+
+    with server._lock:
+        assert not any(server._BUSY.values()), f"busy leak: {server._BUSY}"
+    with sse._cond:
+        events = list(sse._events)
+    done = [e for e in events if e["kind"] == "done"]
+    assert len(done) == 6 and {e["sid"] for e in done} == set(sids)
+
+
 def test_parallel_chats_reload_correct_history(parallel_env):
     """After two parallel turns, each chat's own history endpoint shows only
     ITS messages — the shared state.db must not interleave conversations."""

@@ -136,8 +136,23 @@ def _record_subagent_usage(settings: Settings, tin: int, tout: int) -> None:
         f.write(json.dumps(record) + "\n")
 
 
+def _kill(proc: subprocess.Popen) -> None:
+    """kill() + reap: without wait() the OS keeps the process as a zombie and
+    the pipe handles leak — one per stopped/timed-out delegate (23.08 audit)."""
+    try:
+        proc.kill()
+        proc.wait(timeout=5)
+    except Exception:  # BLE001 — already dead is fine
+        pass
+
+
+# Cap on stored raw NDJSON events: a runaway sub-agent printing megabytes of
+# JSON must not eat RAM — the transcript keeps the first 5000 lines.
+_RAW_MAX = 5000
+
+
 def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
-                     parse, label: str, cancel=None):
+                     parse, label: str, cancel=None, env=None):
     """Run a sub-agent in --format json, relaying curated events through
     `notify` as they stream. `parse(ev) -> (text_delta|None, tool_name|None,
     usage|None)` where usage = (tin, tout, cost). Returns
@@ -156,7 +171,8 @@ def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
     # no Stop able to break in (the 2026-08-20 "delegate stuck" bug).
     proc = subprocess.Popen(cmd, cwd=workdir, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            encoding="utf-8", errors="replace")
+                            encoding="utf-8", errors="replace",
+                            env=env or None)
     lines: queue.Queue = queue.Queue()
     stderr_parts: list[str] = []
 
@@ -183,11 +199,11 @@ def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
     try:
         while True:
             if cancel is not None and cancel.is_set():  # Stop aborts the sub-agent NOW
-                proc.kill()
+                _kill(proc)
                 return None, reply, "".join(stderr_parts), raw, tin, tout, cost
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                proc.kill()
+                _kill(proc)
                 return None, reply, "".join(stderr_parts), raw, tin, tout, cost
             try:
                 line = lines.get(timeout=min(0.5, remaining))
@@ -195,7 +211,8 @@ def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
                 continue
             if line is None:  # stdout closed — agent is done
                 break
-            raw.append(line)
+            if len(raw) < _RAW_MAX:
+                raw.append(line)
             try:
                 ev = json.loads(line)
             except json.JSONDecodeError:
@@ -213,7 +230,7 @@ def _run_json_stream(cmd: list, workdir: Path, timeout: int, notify,
                 tout += int(usage[1] or 0)
                 cost += float(usage[2] or 0)
     except BaseException:
-        proc.kill()  # StopTurn (observer) or a crash: never leave the sub-process alive
+        _kill(proc)  # StopTurn (observer) or a crash: never leave it alive
         raise
     return proc.wait(), reply, "".join(stderr_parts), raw, tin, tout, cost
 
@@ -290,11 +307,39 @@ def _project_pi_flags() -> list[str]:
     return flags
 
 
+# pi provider id -> the standard env var its SDK reads. The key travels via
+# the process ENVIRONMENT, never the command line: argv is visible to every
+# local process (task manager, WMI) and used to be written verbatim into the
+# transcript log — a live API key on disk (23.08 audit).
+_PI_KEY_ENV = {
+    "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
+    "google": "GEMINI_API_KEY", "moonshotai": "MOONSHOT_API_KEY",
+    "xai": "XAI_API_KEY", "zai": "ZAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY",
+    "minimax": "MINIMAX_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+}
+
+
+def _mask_cmd(cmd: list) -> str:
+    """Command line for logs/transcripts with any secret-looking argument
+    masked (--api-key style flags and sk-/nvapi- shaped tokens)."""
+    out, mask_next = [], False
+    for c in cmd:
+        c = str(c)
+        if mask_next:
+            out.append("***"); mask_next = False; continue
+        if c.lower() in ("--api-key", "-k", "--key"):
+            out.append(c); mask_next = True; continue
+        if c.startswith(("sk-", "nvapi-", "cfat_", "ghp_", "xox")) and len(c) > 12:
+            out.append(c[:6] + "***"); continue
+        out.append(c)
+    return " ".join(out)
+
+
 def _build_cmd(engine: str, binary: str, task: str, workdir: Path, timeout: int,
-               settings: Settings, auto_approve: bool, role: str = "implement") -> tuple[list, str]:
+               settings: Settings, auto_approve: bool, role: str = "implement") -> tuple[list, str, dict]:
     """Compose the headless sub-agent command. The role banner is appended to
     the task text — it is the headless agent's system prompt, so it goes with
-    the task. Returns (cmd, json_format_hint)."""
+    the task. Returns (cmd, json_format_hint, extra_env)."""
     task_text = f"{task}\n\n{_role_banner(role)}"
     if engine == "opencode":
         cmd = [binary, "run", "--format", "json", "--dir", str(workdir)]
@@ -304,22 +349,25 @@ def _build_cmd(engine: str, binary: str, task: str, workdir: Path, timeout: int,
         if auto_approve:
             cmd += ["--auto"]
         cmd += [task_text]
-        return cmd, "json"
+        return cmd, "json", {}
     # pi
     cmd = [binary]
     from waku.ops.coding_eval import PI_PROVIDER, _key_for
     pi_prov = PI_PROVIDER.get(settings.provider)
     model = _role_model(role) or settings.model
+    extra_env: dict = {}
     if pi_prov and model:
         cmd += ["--provider", pi_prov, "--model", model]
         key = _key_for(settings.provider)
-        if key:
-            cmd += ["--api-key", key]
+        key_var = _PI_KEY_ENV.get(pi_prov)
+        if key and key_var:
+            # env, not argv — see _PI_KEY_ENV note above
+            extra_env[key_var] = key
     if _pi_supports_json(binary):
         cmd += ["--mode", "json"]
     cmd += _project_pi_flags()
     cmd += ["-p", task_text, "-a", "--no-session"]
-    return cmd, ("json" if _pi_supports_json(binary) else "text")
+    return cmd, ("json" if _pi_supports_json(binary) else "text"), extra_env
 
 
 def _verify_workdir(workdir: Path) -> str:
@@ -385,14 +433,16 @@ def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
         workdir = workspace.new_run_folder(settings.model or settings.provider, task)
         in_workspace = True
 
-    cmd, json_hint = _build_cmd(engine, binary, task, workdir, timeout, settings,
-                                auto_approve, role=role)
+    cmd, json_hint, extra_env = _build_cmd(engine, binary, task, workdir, timeout,
+                                           settings, auto_approve, role=role)
     raw_events, cost = [], 0.0
+    sub_env = {**os.environ, **extra_env} if extra_env else None
     if json_hint == "json":
         parse = _parse_opencode if engine == "opencode" else _parse_pi
         try:
             code, reply, stderr, raw_events, tin, tout, cost = _run_json_stream(
-                cmd, workdir, timeout, notify, parse, label=engine, cancel=cancel)
+                cmd, workdir, timeout, notify, parse, label=engine, cancel=cancel,
+                env=sub_env)
         except OSError as exc:
             return {"ok": False, "summary": f"Couldn't launch {engine}: {exc}"}
         _record_subagent_usage(settings, tin, tout)
@@ -403,7 +453,8 @@ def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
     else:
         try:
             result = subprocess.run(cmd, cwd=workdir, stdin=subprocess.DEVNULL,
-                                    capture_output=True, text=True, timeout=timeout, check=False)
+                                    capture_output=True, text=True, timeout=timeout,
+                                    check=False, env=sub_env)
         except subprocess.TimeoutExpired:
             return {"ok": False, "summary": (f"{engine} was still working after {timeout}s so I "
                                              f"stopped it — try a smaller task, or raise "
@@ -415,7 +466,7 @@ def _delegate_one(task: str, cwd: str, timeout: int, settings: Settings,
     transcript = (workdir / "subagent-transcript.log") if in_workspace else (
         settings.home / "outbox" / f"delegate-{datetime.now():%Y%m%d-%H%M%S}.log")
     transcript.parent.mkdir(parents=True, exist_ok=True)
-    cmd_line = " ".join(str(c) for c in cmd)
+    cmd_line = _mask_cmd(cmd)  # never a raw key on disk (23.08 audit)
     if len(cmd_line) > 400:
         cmd_line = cmd_line[:400] + "..."
     transcript.write_text(f"$ {cmd_line}   (cwd: {workdir})\n\n"
@@ -451,6 +502,7 @@ def make_delegate_tool(settings: Settings) -> Tool:
                     "coding job, e.g. 'fix the failing test in this repo'.")
         role = _resolve_role(role)
         timeout = int(timeout_seconds) or int(os.getenv("WAKU_DELEGATE_TIMEOUT", "600"))
+        timeout = min(timeout, 3600)  # sane ceiling: no runaway day-jobs
         res = _delegate_one(task, cwd, timeout, settings, auto_approve, notify, _cancel,
                             role=role, verify=verify)
         if not res["ok"]:
@@ -529,6 +581,7 @@ def make_parallel_tool(settings: Settings) -> Tool:
         role = _resolve_role(role)
         n = max(1, min(int(workers or 0) or len(tasks), len(tasks)))
         timeout = int(timeout_seconds) or int(os.getenv("WAKU_DELEGATE_TIMEOUT", "600"))
+        timeout = min(timeout, 3600)  # sane ceiling: no runaway day-jobs
         results: list[dict] = [None] * len(tasks)
 
         def run_one(idx: int):
