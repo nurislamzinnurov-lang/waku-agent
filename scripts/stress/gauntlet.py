@@ -299,6 +299,9 @@ def run_one(idx: int, task: dict, level: int, chaos_p: float, results: list):
     sid = f"gt-{task['id']}-L{level}-{ts}-{idx}"
     ws_abs = ART / sid
     ws_abs.mkdir(parents=True, exist_ok=True)
+    (ws_abs / "_sandbox.txt").write_text(
+        "Работа в этой сессии ещё не выполнялась. Папка пуста и ждёт артефакты задачи.",
+        encoding="utf-8")
     with LOCK:
         pend = pending_load()
         pend.append({"sid": sid, "task": task["id"], "level": level})

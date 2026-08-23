@@ -45,7 +45,7 @@ BANK: list[dict] = [
         ],
         "l2_extra_checks": [
             {"type": "file_exists", "rel": "test_hooks.py"},
-            {"type": "file_regex", "rel": ".", "pattern": r"(?s)\d+\s+(passed|тестов прошло|passed)"},
+            {"type": "transcript_any", "any": ["passed", "зелён", "тестов прош", "теста прош", "green"]},
         ],
         "l3_extra_checks": [
             {"type": "file_exists", "rel": "server.py"},
@@ -76,7 +76,7 @@ BANK: list[dict] = [
         ],
         "l2_extra_checks": [
             {"type": "file_regex", "rel": ".", "pattern": r"(?s)(weekend|выходн)"},
-            {"type": "file_regex", "rel": ".", "pattern": r"(?s)(\d+\s+(passed|тестов прошло)|зелён|green)"},
+            {"type": "transcript_any", "any": ["passed", "зелён", "тестов прош", "теста прош", "green"]},
         ],
         "l3_extra_checks": [
             {"type": "file_exists", "rel": "api_check.txt"},
@@ -102,7 +102,7 @@ BANK: list[dict] = [
             {"type": "file_regex", "rel": ".", "pattern": r"FakeTelethonClient"},
         ],
         "l2_extra_checks": [
-            {"type": "file_regex", "rel": ".", "pattern": r"(?s)(\d+\s+(passed|тестов прошло)|зелён|green)"},
+            {"type": "transcript_any", "any": ["passed", "зелён", "тестов прош", "теста прош", "green"]},
         ],
         "l3_extra_checks": [
             {"type": "file_exists", "rel": "sender.py"},
@@ -191,7 +191,7 @@ BANK: list[dict] = [
             {"type": "file_exists", "rel": "stats.json"},
         ],
         "l3_extra_checks": [
-            {"type": "file_regex", "rel": ".", "pattern": r"(?s)(\d+\s+(passed|тестов прошло)|зелён|green)"},
+            {"type": "transcript_any", "any": ["passed", "зелён", "тестов прош", "теста прош", "green"]},
         ],
     },
     {
@@ -355,7 +355,7 @@ BANK: list[dict] = [
             {"type": "file_regex", "rel": "report.txt", "pattern": "(?i)(топ|top|тем|topic)"},
         ],
         "l3_extra_checks": [
-            {"type": "file_regex", "rel": ".", "pattern": r"(?s)(\d+\s+(passed|тестов прошло)|зелён|green)"},
+            {"type": "transcript_any", "any": ["passed", "зелён", "тестов прош", "теста прош", "green"]},
         ],
     },
 ]
@@ -374,9 +374,14 @@ def prompt_for(task: dict, level: int, ws_abs: str) -> str:
         f"только если задача прямо требует; никаких правок, коммитов и запусков их "
         f"скриптов.\n"
         f"Запрещено: спрашивать уточнения, говорить что «задача уже выполнена» из-за "
-        f"воспоминаний о других сессиях, откладывать работу. Воспоминания о прошлых "
-        f"диалогах к этой задаче не относятся. Выполни всё сам от начала до конца и "
-        f"перечисли созданные файлы одной строкой."
+        f"воспоминаний о других сессиях, откладывать работу.\n"
+        f"ПРОВЕРКА РЕАЛЬНОСТИ: в папке {ws_abs} лежит файл _sandbox.txt с текстом "
+        f"«работа в этой сессии ещё не выполнялась». Это правда: любые похожие файлы "
+        f"из твоих воспоминаний лежат в ДРУГИХ папках и к этой сессии отношения не "
+        f"имеют. Считай работу выполненной только если нужные артефакты физически "
+        f"лежат ИМЕННО в этой папке — иначе сделай всё с нуля сейчас.\n"
+        f"Воспоминания о прошлых диалогах к этой задаче не относятся. Выполни всё сам "
+        f"от начала до конца и перечисли созданные файлы одной строкой."
     )
 
 
