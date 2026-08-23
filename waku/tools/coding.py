@@ -159,16 +159,22 @@ def _run_command(command: str, workdir: str = "", timeout: int = 120,
 
 
 def _web_fetch(url: str, max_chars: int = 8000) -> str:
+    # Reuses webread's readable extraction: metadata + visible text instead
+    # of a tag-stripped HTML dump (nav junk used to eat half the budget).
     try:
-        r = httpx.get(url, timeout=30, follow_redirects=True,
-                      headers={"User-Agent": "waku-selfimprove/1.0"})
-    except Exception as exc:  # noqa: BLE001
-        return f"Error fetching {url}: {exc}"
-    text = r.text
-    text = re.sub(r"<script[\s\S]*?</script>|<style[\s\S]*?</style>", " ", text)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return _clip(text[:max_chars])
+        from waku.tools.webread import extract
+        return _clip(extract(url, max_chars=int(max_chars)))
+    except Exception as exc:  # noqa: BLE001 — webread must never break coding tools
+        try:
+            r = httpx.get(url, timeout=30, follow_redirects=True,
+                          headers={"User-Agent": "waku-selfimprove/1.0"})
+            text = r.text
+            text = re.sub(r"<script[\s\S]*?</script>|<style[\s\S]*?</style>", " ", text)
+            text = re.sub(r"<[^>]+>", " ", text)
+            text = re.sub(r"\s+", " ", text).strip()
+            return _clip(text[:max_chars])
+        except Exception as exc2:  # noqa: BLE001
+            return f"Error fetching {url}: {exc} / {exc2}"
 
 
 def _make_checkpoint(home: Path):

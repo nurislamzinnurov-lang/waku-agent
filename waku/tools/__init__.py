@@ -32,6 +32,13 @@ def build_registry(conn: sqlite3.Connection, settings: Settings, memory=None) ->
     # ("find the World Cup games left and add them to my calendar").
     registry.register(search.make_tool())
 
+    # Web reading — clean text + metadata + JSON-LD from any URL, with a
+    # JS-rendering fallback (r.jina.ai) and YouTube numbers. Always on:
+    # reading pages is a core conversation capability like search itself.
+    from waku.tools import webread
+
+    registry.register(webread.make_tool())
+
     # Task plan — GORD breaks long requests into a checklist instead of one
     # giant answer, then marks steps off as it goes.
     for t in tasks.make_tools(settings.home):

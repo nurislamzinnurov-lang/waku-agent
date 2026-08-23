@@ -272,6 +272,22 @@ class OpenAICompatClient:
         self._client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
         self.messages = SimpleNamespace(create=self._create, stream=self._stream)
 
+    @staticmethod
+    def _thinking_extra(model: str) -> dict:
+        """Deep-thinking mode for reasoning models (GLM/Qwen3), env-gated:
+        WAKU_THINKING=1 enables it. The extra fields ride in extra_body (raw
+        JSON on the wire). If the endpoint rejects them, _call strips and
+        retries once — a wrong thinking flag degrades to a normal call,
+        never kills the turn."""
+        if os.getenv("WAKU_THINKING", "").strip() != "1":
+            return {}
+        m = (model or "").lower()
+        if "glm" in m:
+            return {"extra_body": {"thinking": {"type": "enabled"}}}
+        if "qwen3" in m or "qwq" in m:
+            return {"extra_body": {"enable_thinking": True}}
+        return {}
+
     def _to_openai(self, *, model, messages, max_tokens, system=None, tools=None) -> dict:
         oai_messages = []
         if system:
@@ -309,6 +325,7 @@ class OpenAICompatClient:
 
         kwargs: dict = {"model": model, "messages": oai_messages,
                         "max_completion_tokens": max_tokens}
+        kwargs.update(self._thinking_extra(model))
         if tools:
             kwargs["tools"] = [
                 {"type": "function",
@@ -319,16 +336,32 @@ class OpenAICompatClient:
         return kwargs
 
     def _call(self, kwargs: dict, **extra):
-        """Run chat.completions.create with the max_tokens key-name fallback
-        (older OpenAI-compatible endpoints only know max_tokens, not the newer
-        max_completion_tokens). Only retry when the error is ABOUT that param —
-        retrying on any error masked the real failure (e.g. a gpt-5.x call would
-        fail for some other reason, then the max_tokens retry buried it under a
-        confusing 'use max_completion_tokens' message)."""
+        """Run chat.completions.create with two fallbacks:
+        (1) max_tokens key-name fallback (older OpenAI-compatible endpoints
+        only know max_tokens, not max_completion_tokens) — retried only when
+        the error is ABOUT that param;
+        (2) thinking-extra fallback — when WAKU_THINKING=1 added extra_body
+        fields and the endpoint 400s on them, retry once WITHOUT them so a
+        wrong flag degrades to a normal call instead of killing the turn."""
         try:
             return self._client.chat.completions.create(**kwargs, **extra)
         except Exception as exc:
             m = str(exc).lower()
+            if "extra_body" in kwargs and any(
+                    h in m for h in ("thinking", "enable_thinking", "unknown parameter",
+                                     "invalid parameter", "not support", "unexpected",
+                                     "extra_body", "400")):
+                k = dict(kwargs)
+                k.pop("extra_body", None)
+                try:
+                    return self._client.chat.completions.create(**k, **extra)
+                except Exception as exc2:
+                    m2 = str(exc2).lower()
+                    if "max_completion_tokens" not in m2 and "max_tokens" not in m2:
+                        raise
+                    k2 = dict(k)
+                    k2["max_tokens"] = k2.pop("max_completion_tokens", None)
+                    return self._client.chat.completions.create(**k2, **extra)
             if "max_completion_tokens" not in m and "max_tokens" not in m:
                 raise
             k = dict(kwargs)

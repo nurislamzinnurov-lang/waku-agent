@@ -16,6 +16,9 @@ dependencies = [
     "fastapi>=0.110",
     "uvicorn[standard]>=0.30",
     "httpx>=0.25",
+    # web_extract через SOCKS-прокси (WAKU_WEB_PROXY): без socksio httpx
+    # молча не умеет socks5://. Крошечный чисто-python пакет.
+    "socksio>=1.0",
 ]
 
 [project.scripts]
