@@ -148,7 +148,7 @@ function mdTable(block) {
     `<tbody>${rows.map(tr).join("")}</tbody></table>`;
 }
 
-function mdToHtml(text) {
+function mdToHtml(text, lite) {
   // [tools used: ...] is working memory for the model (so it doesn't re-run
   // tools next turn) — never show it as chat content.
   const raw = String(text).replace(/\s*\[tools used:[\s\S]*$/, "");
@@ -161,7 +161,9 @@ function mdToHtml(text) {
     const raw = lines[i];
     if (raw.trim().startsWith("```")) {
       if (inCode) {
-        out.push(codeBlock(highlightCode(codeBuf.join("\n"), codeLang)));
+        // lite mode (mid-stream flushes): skip syntax highlighting — it is the
+        // most expensive pass and the highlight lands with the final render
+        out.push(codeBlock(lite ? esc(codeBuf.join("\n")) : highlightCode(codeBuf.join("\n"), codeLang)));
         codeBuf = [];
         inCode = false;
         codeLang = "";
@@ -199,7 +201,9 @@ function mdToHtml(text) {
     if (raw.trim() === "") { out.push(""); continue; }
     out.push(mdLine(raw));
   }
-  if (inCode) out.push(codeBlock(highlightCode(codeBuf.join("\n"), codeLang)));
+    if (inCode) {
+      out.push(codeBlock(lite ? esc(codeBuf.join("\n")) : highlightCode(codeBuf.join("\n"), codeLang)));
+    }
   if (inList) out.push(`<${inList}>${listBuf.join("")}</${inList}>`);
   return out.join("");
 }
@@ -421,7 +425,9 @@ function flushStreamRender() {
   if (!p || !isActive(p.sid)) return;
   finishTyping();
   if (!curMsg) startBubble();
-  curMsg.querySelector(".msg-body").innerHTML = mdToHtml(p.full);
+  // lite render: no syntax highlighting mid-stream (the final done/stop
+  // flush re-renders with highlighting). Long replies stay O(1)-ish per tick.
+  curMsg.querySelector(".msg-body").innerHTML = mdToHtml(p.full, true);
   scrollBottom();
 }
 
@@ -432,10 +438,13 @@ function streamTo(sid, full) {
   else b.items.push({ kind: "stream", html: full });
   // DOM updates are throttled: repainting the whole markdown on EVERY token
   // made long replies janky and the window unresponsive. The buffer is
-  // always up to date; the bubble repaints at most every ~120ms and flushes
-  // once more on done/stop — smooth, no lag at the tail.
+  // always up to date; the bubble repaints at most every ~120ms (220ms for
+  // very long texts — the md parse is O(len)) and flushes once more on
+  // done/stop — smooth, no lag at the tail.
   streamDirty = { sid, full };
-  if (!streamTimer) streamTimer = setTimeout(flushStreamRender, 120);
+  if (!streamTimer) {
+    streamTimer = setTimeout(flushStreamRender, full.length > 6000 ? 220 : 120);
+  }
 }
 
 function streamDone(sid) {
@@ -617,8 +626,17 @@ function sessionItem(s) {
   return wrap;
 }
 
+let _sessionsSig = "";
+
 function renderSessions() {
   const list = $("#session-list");
+  // diff guard: the server pushes "sessions" after every turn/busy flip in
+  // EVERY chat; rebuilding 40 DOM rows each time is wasted work when the
+  // payload didn't change (busy dot is rendered via .sess-busy class below,
+  // so a same-payload skip is always safe).
+  const sig = JSON.stringify(state.sessions);
+  if (sig === _sessionsSig) return;
+  _sessionsSig = sig;
   list.innerHTML = "";
   const q = ($("#session-filter") ? $("#session-filter").value : "").trim().toLowerCase();
   const match = (s) => !q || s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q);
@@ -1329,9 +1347,12 @@ function setBusyUI(sid) {
 function setBusy(sid, busy) {
   state.busySessions[sid] = busy;
   if (busy) {
-    renderSessions();  // the sidebar dot: another chat started working
+    _sessionsSig = "";   // busy dot lives in the row markup — force redraw
+    renderSessions();    // the sidebar dot: another chat started working
   } else {
     delete lastToolBySid[sid];
+    _sessionsSig = "";   // …and its removal too
+    renderSessions();
   }
   if (isActive(sid)) setBusyUI(sid);
 
@@ -1384,8 +1405,10 @@ function renderMonitor(rows, model, provider) {
   }
 }
 
-/* live refresh while the tab is open; one fetch at a time */
+/* live refresh while the tab is open and the window is visible; one fetch
+   at a time (a background/hidden window must not poll for nothing) */
 setInterval(() => {
+  if (document.hidden) return;
   if ($("#pane-monitor") && $("#pane-monitor").classList.contains("active")) loadMonitor();
 }, 3000);
 
