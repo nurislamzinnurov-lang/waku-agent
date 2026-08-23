@@ -43,6 +43,7 @@ FAIL_DIR = OUT / "failures"
 ART = ROOT / "waku_workspace" / "gauntlet"
 STATE_F = OUT / "state.json"
 JOURNAL_F = OUT / "journal.jsonl"
+PENDING_F = OUT / "pending.json"
 CLEAN_GOAL = 1000
 LEVEL_DEADLINE = {1: 900, 2: 1500, 3: 2100}
 LOCK = threading.Lock()
@@ -211,16 +212,76 @@ def post_and_wait(sid: str, text: str, deadline_s: float,
     return False, time.monotonic() - t0, "таймаут хода"
 
 
+def apply_result(st: dict, r: dict):
+    """Одно правило для absorb и для реплея журнала."""
+    st["total_done"] += 1
+    used_key = f"{r['task']}-L{r['level']}"
+    st["used"][used_key] = st["used"].get(used_key, 0) + 1
+    if r["ok"]:
+        st["total_pass"] += 1
+        st["current_streak"] += 1
+        st["streak_at_level"] += 1
+        st["best_streak"] = max(st["best_streak"], st["current_streak"])
+        if st["streak_at_level"] >= 3 and st["level"] < 3:
+            st["level"] += 1
+            st["streak_at_level"] = 0
+    else:
+        st["current_streak"] = 0
+        st["streak_at_level"] = 0
+
+
+def state_from_journal() -> dict:
+    """Истина — журнал: убитый процесс больше не теряет статистику."""
+    st = {"level": 1, "streak_at_level": 0, "total_done": 0, "total_pass": 0,
+          "current_streak": 0, "best_streak": 0, "used": {},
+          "clean_target": CLEAN_GOAL}
+    if not JOURNAL_F.exists():
+        return st
+    rows = []
+    for ln in JOURNAL_F.read_text(encoding="utf-8").splitlines():
+        ln = ln.strip()
+        if ln:
+            try:
+                rows.append(json.loads(ln))
+            except Exception:
+                pass
+    rows.sort(key=lambda r: r.get("ts", ""))
+    for r in rows:
+        apply_result(st, r)
+    return st
+
+
 def load_state() -> dict:
-    if STATE_F.exists():
-        return json.loads(STATE_F.read_text(encoding="utf-8"))
-    return {"level": 1, "streak_at_level": 0, "total_done": 0, "total_pass": 0,
-            "current_streak": 0, "best_streak": 0, "used": {}, "clean_target": CLEAN_GOAL}
+    st = state_from_journal()
+    save_state(st)
+    return st
 
 
 def save_state(st: dict):
     OUT.mkdir(parents=True, exist_ok=True)
     STATE_F.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def journal_append(entry: dict):
+    OUT.mkdir(parents=True, exist_ok=True)
+    with JOURNAL_F.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": datetime.now().isoformat(timespec="seconds"),
+                            **entry}, ensure_ascii=False) + "\n")
+
+
+def pending_load() -> list[dict]:
+    if PENDING_F.exists():
+        try:
+            return json.loads(PENDING_F.read_text(encoding="utf-8"))
+        except Exception:
+            return []
+    return []
+
+
+def pending_save(items: list[dict]):
+    OUT.mkdir(parents=True, exist_ok=True)
+    PENDING_F.write_text(json.dumps(items, ensure_ascii=False, indent=2),
+                         encoding="utf-8")
 
 
 def pick_task(st: dict, rng: random.Random, level: int | None) -> dict:
@@ -238,6 +299,10 @@ def run_one(idx: int, task: dict, level: int, chaos_p: float, results: list):
     sid = f"gt-{task['id']}-L{level}-{ts}-{idx}"
     ws_abs = ART / sid
     ws_abs.mkdir(parents=True, exist_ok=True)
+    with LOCK:
+        pend = pending_load()
+        pend.append({"sid": sid, "task": task["id"], "level": level})
+        pending_save(pend)
     text = prompt_for(task, level, str(ws_abs))
     ok_turn, secs, turn_note = post_and_wait(sid, text, LEVEL_DEADLINE[level], chaos_p)
     ok, problems = (False, ["ход не завершился: " + turn_note])
@@ -245,9 +310,13 @@ def run_one(idx: int, task: dict, level: int, chaos_p: float, results: list):
         ok, problems = run_checks(task, level, sid)
     verdict = "PASS" if ok else "FAIL"
     detail = "; ".join(problems[:4]) or turn_note or "ок"
+    entry = {"task": task["id"], "level": level, "ok": ok, "secs": round(secs),
+             "sid": sid, "detail": detail[:300]}
     with LOCK:
-        results.append({"task": task["id"], "level": level, "ok": ok, "secs": round(secs),
-                        "sid": sid, "detail": detail[:300]})
+        results.append(entry)
+        journal_append(entry)
+        pend = [p for p in pending_load() if p["sid"] != sid]
+        pending_save(pend)
     print(f"[{verdict}] #{idx} {task['id']} L{level} ({secs:.0f}s) — {detail[:160]}", flush=True)
     if not ok:
         FAIL_DIR.mkdir(parents=True, exist_ok=True)
@@ -259,28 +328,13 @@ def run_one(idx: int, task: dict, level: int, chaos_p: float, results: list):
 
 
 def absorb(results: list, st: dict):
-    """Обновить журнал и лестницу сложности по итогам батча."""
-    OUT.mkdir(parents=True, exist_ok=True)
-    now = datetime.now().isoformat(timespec="seconds")
-    with JOURNAL_F.open("a", encoding="utf-8") as f:
-        for r in results:
-            f.write(json.dumps({"ts": now, **r}, ensure_ascii=False) + "\n")
-            st["total_done"] += 1
-            used_key = f"{r['task']}-L{r['level']}"
-            st["used"][used_key] = st["used"].get(used_key, 0) + 1
-            if r["ok"]:
-                st["total_pass"] += 1
-                st["current_streak"] += 1
-                st["streak_at_level"] += 1
-                st["best_streak"] = max(st["best_streak"], st["current_streak"])
-                if st["streak_at_level"] >= 3 and st["level"] < 3:
-                    st["level"] += 1
-                    st["streak_at_level"] = 0
-                    print(f"[ladder] уровень повышен до L{st['level']} "
-                          f"(3 подряд на предыдущем)", flush=True)
-            else:
-                st["current_streak"] = 0
-                st["streak_at_level"] = 0
+    """Обновить лестницу сложности по итогам батча (журнал пишет run_one сразу)."""
+    for r in results:
+        prev_level = st["level"]
+        apply_result(st, r)
+        if st["level"] > prev_level:
+            print(f"[ladder] уровень повышен до L{st['level']} "
+                  f"(3 подряд на предыдущем)", flush=True)
     save_state(st)
 
 
@@ -313,12 +367,34 @@ def main():
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--ensure", action="store_true", help="поднять GUI если лежит")
     ap.add_argument("--status", action="store_true")
-    ap.add_argument("--task", default=None, help="ретрай конкретной задачи по id")
+    ap.add_argument("--task", default=None,
+                    help="ретрай задач по id, можно списком через запятую")
+    ap.add_argument("--resume", action="store_true",
+                    help="докатить недоделанные сессии из pending.json")
     args = ap.parse_args()
 
     if args.status:
         cmd_status()
         return
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    run_log_f = OUT / f"run_{datetime.now():%m%d-%H%M%S}.log"
+
+    class _Tee:
+        def __init__(self, *streams):
+            self.streams = streams
+
+        def write(self, data):
+            for s in self.streams:
+                s.write(data)
+                s.flush()
+
+        def flush(self):
+            for s in self.streams:
+                s.flush()
+
+    run_log_f.write_text("", encoding="utf-8")
+    sys.stdout = _Tee(sys.stdout, run_log_f.open("a", encoding="utf-8"))
 
     rng = random.Random(args.seed)
     if args.ensure and not ensure_gui():
@@ -334,16 +410,32 @@ def main():
           f"chaos={args.chaos:.0f}% seed={args.seed}", flush=True)
 
     jobs: list[tuple[int, dict, int]] = []
+    seen_in_batch: set[str] = set()
     with LOCK:
-        for i in range(args.batch):
-            task = pick_task(st, rng, level)
-            if args.task:
-                match = [t for t in BANK if t["id"] == args.task]
-                if not match:
-                    print(f"нет задачи {args.task!r} в банке")
-                    sys.exit(1)
-                task = match[0]
-            jobs.append((i + 1, task, level))
+        if args.resume:
+            for p in pending_load():
+                match = [t for t in BANK if t["id"] == p["task"]]
+                if match:
+                    jobs.append((len(jobs) + 1, match[0], p["level"]))
+            print(f"resume: {len(jobs)} недоделанных сессий", flush=True)
+        else:
+            task_ids = [s.strip() for s in args.task.split(",")] if args.task else None
+            for i in range(args.batch):
+                task = pick_task(st, rng, level)
+                if task_ids:
+                    match = [t for t in BANK if t["id"] in task_ids]
+                    if not match:
+                        print(f"нет задач {args.task!r} в банке")
+                        sys.exit(1)
+                    task = match[(i) % len(match)]
+                elif task["id"] in seen_in_batch:
+                    alts = [t for t in BANK
+                            if t["id"] not in seen_in_batch
+                            and t.get("min_level", 1) <= level]
+                    if alts:
+                        task = rng.choice(alts)
+                seen_in_batch.add(task["id"])
+                jobs.append((i + 1, task, level))
     results: list[dict] = []
     threads = []
     for j_idx, (num, task, lvl) in enumerate(jobs):
