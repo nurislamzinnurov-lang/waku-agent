@@ -268,6 +268,22 @@ def _health_payload() -> dict:
     except Exception:  # BLE001: report, never crash the health check itself
         pass
     key_env = _key_env_var(_settings.provider)
+    import platform as _platform
+    import sys as _sys
+    try:
+        from waku import __version__ as _ver
+    except Exception:  # BLE001
+        _ver = "?"
+    # informational extras: never let one of them kill the health check
+    try:
+        extra = {
+            "python": _sys.version.split()[0],
+            "platform": _platform.platform(),
+            "home": str(_settings.home),
+            "sessions_total": len(_session_rows()),
+        }
+    except Exception:  # BLE001
+        extra = {"python": "", "platform": "", "home": "", "sessions_total": 0}
     return {
         "ok": True,
         "uptime_s": int(time.monotonic() - _uptime_started),
@@ -278,6 +294,9 @@ def _health_payload() -> dict:
         "small_model": _settings.small_model,
         "key_env": key_env,
         "key_set": bool(os.getenv(key_env, "").strip()),
+        # system info (Настройки -> «О системе»)
+        "version": _ver,
+        **extra,
     }
 
 

@@ -1626,3 +1626,47 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 @media (prefers-reduced-motion: reduce) {
   .pane.active { animation: none; }
 }
+
+/* ---------------------------------------------- settings: system info */
+
+.sys-head { align-items: center; }
+
+.sys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  padding: 4px 0 2px;
+}
+
+.sys-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  min-width: 0;
+}
+
+.sys-item span {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sys-item code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sys-item.sys-wide { grid-column: 1 / -1; }
+
+.sys-ok { color: var(--success); }
+.sys-bad { color: var(--error); }

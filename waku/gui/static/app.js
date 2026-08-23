@@ -67,7 +67,7 @@ document.querySelectorAll(".tab").forEach((tab) => {
     if (tab.dataset.tab === "monitor") loadMonitor();
     if (tab.dataset.tab === "tasks") loadTasks();
     if (tab.dataset.tab === "skills") loadSkills();
-    if (tab.dataset.tab === "settings") loadModelInfo();
+    if (tab.dataset.tab === "settings") { loadModelInfo(); loadSystemInfo(); }
   });
 });
 
@@ -792,6 +792,43 @@ function fillModelSelect(sel, model, smallOnly) {
   } else {
     sel.value = active;
   }
+}
+
+/* ---------------------------------------------------- system info block */
+
+let _sysTimer = null;
+
+async function loadSystemInfo() {
+  try {
+    const [h, st] = await Promise.all([
+      fetch("/api/health").then((r) => r.json()),
+      fetch("/api/state").then((r) => r.json()).catch(() => ({})),
+    ]);
+    $("#sys-version").textContent = h.version || "—";
+    $("#sys-python").textContent = h.python ? "Python " + h.python : "—";
+    $("#sys-platform").textContent = h.platform || "—";
+    $("#sys-platform").title = h.platform || "";
+    $("#sys-db").innerHTML = h.db
+      ? '<span class="sys-ok">OK (SQLite)</span>'
+      : '<span class="sys-bad">недоступна</span>';
+    $("#sys-sessions").textContent = String(h.sessions_total ?? "—");
+    $("#sys-model").textContent =
+      `${st.model || h.model || "?"} · ${st.small_model || h.small_model || "?"}`;
+    $("#sys-key").textContent = h.key_set
+      ? `задан (${h.key_env})`
+      : `НЕ задан (${h.key_env}) — вкладка выше`;
+    const m = Math.floor((h.uptime_s || 0) / 60);
+    $("#sys-uptime").textContent = "аптайм " + (m >= 60
+      ? `${Math.floor(m / 60)} ч ${m % 60} мин`
+      : `${m} мин`);
+    if (!_sysTimer) {
+      _sysTimer = setInterval(() => {
+        if (document.hidden ||
+            !$("#pane-settings") || !$("#pane-settings").classList.contains("active")) return;
+        loadSystemInfo();
+      }, 30000);
+    }
+  } catch (_) {}
 }
 
 async function loadModelInfo() {
