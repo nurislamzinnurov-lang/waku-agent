@@ -1,0 +1,15 @@
+{
+  "harvest": {
+    "status": "done",
+    "count": 5
+  },
+  "collect": {
+    "status": "done",
+    "count": 5
+  },
+  "analyze": {
+    "status": "done",
+    "reels": 10,
+    "accounts": 5
+  }
+}

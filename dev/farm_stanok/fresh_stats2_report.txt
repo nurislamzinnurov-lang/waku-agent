@@ -1,0 +1,4 @@
+reels total: 10, accounts ok: 5
+followers: min=1200 max=1200 median=1200
+captions: 10
+caption lengths: min=60 max=79 median=79

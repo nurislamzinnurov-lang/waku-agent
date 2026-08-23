@@ -1,0 +1,127 @@
+{
+  "user_alpha": {
+    "user": "user_alpha",
+    "status": "ok",
+    "followers": 1200,
+    "items": [
+      {
+        "code": "abc123",
+        "caption": "Когда клиент сказал «сделайте как обычно», а получилось лучше 😍 #салон #красота",
+        "likes": "342",
+        "likes_num": 342,
+        "comments": "12",
+        "comments_num": 12,
+        "time": "2h"
+      },
+      {
+        "code": "def456",
+        "caption": "Тот момент, когда забыла выключить камеру 🤣 #закулисье #жиза",
+        "likes": "189",
+        "likes_num": 189,
+        "comments": "5",
+        "comments_num": 5,
+        "time": "5h"
+      }
+    ]
+  },
+  "user_beta": {
+    "user": "user_beta",
+    "status": "ok",
+    "followers": 1200,
+    "items": [
+      {
+        "code": "abc123",
+        "caption": "Когда клиент сказал «сделайте как обычно», а получилось лучше 😍 #салон #красота",
+        "likes": "342",
+        "likes_num": 342,
+        "comments": "12",
+        "comments_num": 12,
+        "time": "2h"
+      },
+      {
+        "code": "def456",
+        "caption": "Тот момент, когда забыла выключить камеру 🤣 #закулисье #жиза",
+        "likes": "189",
+        "likes_num": 189,
+        "comments": "5",
+        "comments_num": 5,
+        "time": "5h"
+      }
+    ]
+  },
+  "user_gamma": {
+    "user": "user_gamma",
+    "status": "ok",
+    "followers": 1200,
+    "items": [
+      {
+        "code": "abc123",
+        "caption": "Когда клиент сказал «сделайте как обычно», а получилось лучше 😍 #салон #красота",
+        "likes": "342",
+        "likes_num": 342,
+        "comments": "12",
+        "comments_num": 12,
+        "time": "2h"
+      },
+      {
+        "code": "def456",
+        "caption": "Тот момент, когда забыла выключить камеру 🤣 #закулисье #жиза",
+        "likes": "189",
+        "likes_num": 189,
+        "comments": "5",
+        "comments_num": 5,
+        "time": "5h"
+      }
+    ]
+  },
+  "user_delta": {
+    "user": "user_delta",
+    "status": "ok",
+    "followers": 1200,
+    "items": [
+      {
+        "code": "abc123",
+        "caption": "Когда клиент сказал «сделайте как обычно», а получилось лучше 😍 #салон #красота",
+        "likes": "342",
+        "likes_num": 342,
+        "comments": "12",
+        "comments_num": 12,
+        "time": "2h"
+      },
+      {
+        "code": "def456",
+        "caption": "Тот момент, когда забыла выключить камеру 🤣 #закулисье #жиза",
+        "likes": "189",
+        "likes_num": 189,
+        "comments": "5",
+        "comments_num": 5,
+        "time": "5h"
+      }
+    ]
+  },
+  "user_epsilon": {
+    "user": "user_epsilon",
+    "status": "ok",
+    "followers": 1200,
+    "items": [
+      {
+        "code": "abc123",
+        "caption": "Когда клиент сказал «сделайте как обычно», а получилось лучше 😍 #салон #красота",
+        "likes": "342",
+        "likes_num": 342,
+        "comments": "12",
+        "comments_num": 12,
+        "time": "2h"
+      },
+      {
+        "code": "def456",
+        "caption": "Тот момент, когда забыла выключить камеру 🤣 #закулисье #жиза",
+        "likes": "189",
+        "likes_num": 189,
+        "comments": "5",
+        "comments_num": 5,
+        "time": "5h"
+      }
+    ]
+  }
+}
