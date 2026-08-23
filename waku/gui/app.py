@@ -346,7 +346,7 @@ def _boot_gui() -> None:
         width=1150,
         height=760,
         min_size=(940, 620),
-        background_color="#0a0a0a",
+        background_color="#faf9f5",
         text_select=True,
     )
 

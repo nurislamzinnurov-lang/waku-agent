@@ -5,6 +5,17 @@
 
 const $ = (sel) => document.querySelector(sel);
 
+/* Live UI refresh: F5 / Ctrl+R reload the window in place. A reload is
+   session-safe BY DESIGN: history + busy + live_full come back from
+   /api/state and /api/history, and the SSE stream reconnects with resync
+   (see connectSSE.onopen). The turn itself lives server-side. */
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F5" || (e.ctrlKey && (e.key === "r" || e.key === "R"))) {
+    e.preventDefault();
+    location.reload();
+  }
+});
+
 /* Loopback auth (23.08 audit): the backend mints a per-boot token and hands
    it to us via ?t= in the window URL. Every /api call must carry it — wrap
    fetch once so all existing call sites stay untouched, and append it to
