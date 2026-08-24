@@ -263,6 +263,36 @@ def _kill_all_waku() -> int:
     return killed
 
 
+HEADLESS_GRACE_S = 1800  # max time a busy turn may hold the headless backend alive
+
+
+def _busy_turns() -> int:
+    """How many turns are running right now (server._BUSY truth map)."""
+    try:
+        return sum(1 for v in server._BUSY.values() if v)
+    except Exception:  # BLE001 — never make shutdown worse than it is
+        return 0
+
+
+def _shutdown_after_turns(grace_s: int = HEADLESS_GRACE_S) -> None:
+    """Window is gone but work is not: keep serving headless until the busy
+    turns finish (or the grace cap), THEN tear down as before. The turn's
+    results land in state.db/journal, so nothing the user asked for dies
+    just because the window froze or was closed mid-task."""
+    deadline = time.monotonic() + grace_s
+    while time.monotonic() < deadline:
+        if _busy_turns() == 0:
+            break
+        time.sleep(2.0)
+    left = _busy_turns()
+    if left > 0:
+        _log(f"exit: grace {grace_s}s истёк, ходов ещё {left} — закрываемся")
+    else:
+        _log("exit: ходы завершены, headless-дожимание окончено")
+    _kill_all_waku()
+    os._exit(0)
+
+
 _own_chain: set[int] = set()  # pids belonging to OUR launch chain
 
 
@@ -363,9 +393,16 @@ def _boot_gui() -> None:
     threading.Thread(target=watch_boot, daemon=True).start()
 
     def on_closed() -> None:
-        # hard-exit the whole process from the same thread that owns it
-        # (webview.start may never return if the renderer hung)
+        # Window gone — but a HEAVY turn must not die with it (GAUNTLET/
+        # user report 24.08: closing the frozen window killed the whole
+        # backend mid-task). If turns are running, go headless and exit
+        # only when they finish. gord-restart.bat still force-kills us.
         _log("exit: window closed event")
+        busy = _busy_turns()
+        if busy > 0:
+            _log(f"exit: {busy} ход(ов) ещё работают — headless дозакрытие")
+            threading.Thread(target=_shutdown_after_turns, daemon=True).start()
+            return
         _kill_all_waku()
         os._exit(0)
 
@@ -377,6 +414,9 @@ def _boot_gui() -> None:
 
     webview.start(debug=False, private_mode=True)
     _log("exit: webview.start returned")
+    if _busy_turns() > 0:
+        _log(f"exit: {_busy_turns()} ход(ов) ещё работают — headless дозакрытие")
+        _shutdown_after_turns()  # never returns
     _kill_all_waku()
     _log("exit: GORD family torn down")
     os._exit(0)
