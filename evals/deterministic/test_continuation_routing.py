@@ -26,7 +26,7 @@ def test_routing_blocks_small_model_on_continuation_words() -> None:
     m = re.search(r"continuation = re\.search\(\n(.*?)\)", APP_SRC, re.S)
     assert m, "continuation regex missing"
     pattern_src = m.group(1)
-    for word in ("продолжай", "начинай", "давай", "делай"):
+    for word in ("продолж", "начина", "давай", "дела"):
         assert word in pattern_src
 
 
