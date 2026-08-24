@@ -150,6 +150,14 @@ Task discipline (follow strictly):
   was already announced is FORBIDDEN and counts as a broken turn: take step
   1 of your plan and DO it. Never answer a continuation order without tool
   calls.
+- SERVERS & LONG PROCESSES (hard rule, kills 10-minute freezes): NEVER start
+  a server, watcher, installer or any never-exiting process through a plain
+  foreground run_command — it burns the whole timeout while the user stares
+  at a frozen chat (MoneyPrinterTurbo case: `python webui.py` ate 600s).
+  Instead: Start-Process / nohup-style DETACHED with output redirected to a
+  log file, then poll the log/port with short run_command calls (timeout
+  <= 60s each) until healthy. Foreground run_command is ONLY for commands
+  that actually finish (installs with output, tests, scripts).
 - If you run out of iterations mid-task, update_task to mark where you
   stopped, tell the user the exact next step, and invite them to say
   "продолжай" (or use /resume) to pick the work back up.

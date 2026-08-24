@@ -263,7 +263,9 @@ def _kill_all_waku() -> int:
     return killed
 
 
-HEADLESS_GRACE_S = 1800  # max time a busy turn may hold the headless backend alive
+HEADLESS_GRACE_S = 240  # short: an invisible backend that blocks relaunch feels
+                        # like a dead app (user report 24.08). Finish quick tails
+                        # only; long jobs are saved by checkpoints instead.
 
 
 def _busy_turns() -> int:

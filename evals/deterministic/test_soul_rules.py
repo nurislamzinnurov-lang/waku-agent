@@ -102,3 +102,12 @@ def test_soul_one_chat_one_job(rules: str) -> None:
 
     assert "ONE CHAT, ONE JOB" in rules
     assert "OTHER sessions" in rules
+
+
+def test_soul_servers_never_foreground(rules: str) -> None:
+    """User case 24.08 evening: `python webui.py` ran FOREGROUND and burned a
+    600s run_command timeout while the chat looked frozen ("лагает/завис").
+    Servers/watchers go DETACHED + log file + short polling."""
+
+    assert "SERVERS & LONG PROCESSES" in rules
+    assert "DETACHED" in rules
