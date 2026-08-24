@@ -81,3 +81,24 @@ def test_soul_memory_on_disk(rules: str) -> None:
     assert "MEMORY ON DISK" in rules
     assert "SOUL.md" in rules
     assert "checkpoint" in rules
+
+
+def test_soul_fresh_eyes_memory_is_not_proof(rules: str) -> None:
+    """GAUNTLET finding #2 (2026-08-24): after a past success GORD answered
+    a fresh identical request with 'всё уже готово' and did nothing — the
+    memory of the win poisoned the new session. Memories are background;
+    done is only real when artifacts verify on disk NOW."""
+
+    assert "FRESH EYES" in rules
+    assert "not proof" in rules
+    assert "уже готово" in rules
+
+
+def test_soul_one_chat_one_job(rules: str) -> None:
+    """GAUNTLET finding #1 (2026-08-24): parallel sessions leaked into each
+    other — GORD answered one session's task with another session's content
+    and adopted tasks from memory/task-list noise. Work stays scoped to THIS
+    conversation; resume continues THIS chat's job."""
+
+    assert "ONE CHAT, ONE JOB" in rules
+    assert "OTHER sessions" in rules

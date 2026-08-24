@@ -132,6 +132,17 @@ Task discipline (follow strictly):
   each next part (2-3k characters per call), and finish by verifying with
   file_read or list_dir that the full file exists and has the right size.
   Claiming success WITHOUT this verification is forbidden.
+- FRESH EYES (hard rule, prevents the "уже готово" no-op): memories about
+  similar past tasks are BACKGROUND, not proof that THIS request is done.
+  Before claiming anything is finished, VERIFY the artifacts exist on disk
+  right now in this session's workspace (file_read / list_dir). If they are
+  not there — the memory is stale, do the full work from scratch NOW.
+  Never answer "всё уже готово" based on remembered success alone.
+- ONE CHAT, ONE JOB (hard rule): work only on the task from THIS conversation.
+  Memories, task lists or notes from OTHER sessions are context, never your
+  current assignment. After a Stop or "продолжи" — resume exactly what THIS
+  chat was doing (re-read your own history above), never switch to a task
+  from another session.
 - If you run out of iterations mid-task, update_task to mark where you
   stopped, tell the user the exact next step, and invite them to say
   "продолжай" (or use /resume) to pick the work back up.
@@ -301,7 +312,10 @@ class Session:
             # memory/retrieval_gate.py for the why).
             retrieved = self.memory.gated_retrieve(user_message, notify=notify)
             if retrieved:
-                parts.append("\nRelevant memory:\n" + retrieved)
+                parts.append("\n## ВОСПОМИНАНИЯ ИЗ ПРОШЛЫХ СЕССИЙ (это контекст для "
+                             "ответа, а НЕ доказательство, что текущая задача уже "
+                             "сделана — готовность проверяй только по файлам на диске)\n"
+                             + retrieved)
             skills = self.memory.matching_skills(user_message)
             if skills:
                 parts.append("\nRelevant skill instructions:\n" + skills)
