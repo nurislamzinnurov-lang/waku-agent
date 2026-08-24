@@ -21,7 +21,7 @@ def test_task_discipline_has_continuation_rule() -> None:
 
 def test_routing_blocks_small_model_on_continuation_words() -> None:
     # the small-model gate must be gated by `not continuation`
-    assert "not task_hint\n                                 and not continuation" in APP_SRC
+    assert re.search(r"not task_hint\s*\n\s*and not continuation", APP_SRC)
     # and a continuation regex with the reported trigger words must exist
     m = re.search(r"continuation = re\.search\(\n(.*?)\)", APP_SRC, re.S)
     assert m, "continuation regex missing"

@@ -136,7 +136,7 @@ class Waku:
                     # user case 24.08: routed to the small model they parroted
                     # the previous reply instead of working. Always the big one.
                     continuation = re.search(
-                        r"\b(продолжай|продолжить|начинай|начни|начинаем|делай|"
+                        r"\b(продолж\w+|начни|начина\w*|дела\w*|"
                         r"давай|запускай|погнали|вперёд|дальше|go on|continue|"
                         r"start)\b",
                         user_message.lower())
