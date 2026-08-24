@@ -304,6 +304,20 @@ def main() -> None:
     ensure_home = load_settings().ensure_home()
     _log(f"boot: argv={sys.argv} pid={os.getpid()}")
 
+    # Silent native deaths (user report 24.08: "умирает на тяжёлой задаче",
+    # zero python traceback in gui.log) leave no trace without this: a
+    # faulthandler file dumps ALL thread stacks on access violations /
+    # hard crashes, so the next death names the exact frame.
+    try:
+        import faulthandler
+
+        fh_path = ensure_home / "gui_crash.log"
+        fh_file = fh_path.open("a", encoding="utf-8")
+        faulthandler.enable(file=fh_file, all_threads=True)
+        _log(f"boot: faulthandler -> {fh_path.name}")
+    except Exception as exc:  # BLE001 — diagnostics must never block boot
+        _log(f"boot: faulthandler unavailable: {exc}")
+
     instances, ages, my_pid, my_ppid = _scan_gord_instances()
     # our own chain = any tree containing our pid (self or our parent)
     _own_chain.clear()

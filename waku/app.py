@@ -131,12 +131,25 @@ class Waku:
                         r"remember|save|find|search|send|message|event|session|"
                         r"command|create|make|терминал|файл|папк)\b",
                         user_message.lower())
+                    # Continuation commands ("продолжай/начинай") are ORDERS to
+                    # execute the next step of an existing plan — GAUNTLET/
+                    # user case 24.08: routed to the small model they parroted
+                    # the previous reply instead of working. Always the big one.
+                    continuation = re.search(
+                        r"\b(продолжай|продолжить|начинай|начни|начинаем|делай|"
+                        r"давай|запускай|погнали|вперёд|дальше|go on|continue|"
+                        r"start)\b",
+                        user_message.lower())
                     use_small = (len(user_message) < 400 and not task_hint
+                                 and not continuation
                                  and self.settings.small_model)
                     model = self.settings.small_model if use_small else self.settings.model
                     if use_small:
                         notify("route", {"decision": "small_model",
                                          "reason": "короткое разговорное сообщение"})
+                    elif continuation:
+                        notify("route", {"decision": "main_model",
+                                         "reason": "команда продолжения — полная модель"})
                     result = None
                     used_up = False
                     for _rnd in range(1, max_rounds + 1):
