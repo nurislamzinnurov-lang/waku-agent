@@ -1379,8 +1379,12 @@ $("#btn-stop").addEventListener("click", () => {
   const btn = $("#btn-stop");
   btn.disabled = true;              // instant feedback: the click was heard
   btn.textContent = "Останавливаю…";
-  post("/api/stop", { sid: state.session }).then(() => {
-    setTimeout(() => { btn.disabled = false; btn.textContent = "Остановить"; }, 3000);
+  // stop ALL busy sessions, not just the open one: turns may run in another
+  // chat while this window shows something else ("кнопка не работает" fix)
+  post("/api/stop", { sid: state.session, all: true }).then((res) => {
+    const n = (res && res.stopped && res.stopped.length) || 0;
+    btn.textContent = n > 1 ? `Остановлено: ${n}` : "Останавливаю…";
+    setTimeout(() => { btn.disabled = false; btn.textContent = "Стоп"; }, 3000);
   });
 });
 

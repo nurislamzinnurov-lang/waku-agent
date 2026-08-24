@@ -1435,6 +1435,16 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=_run_turn, args=(sid, text), daemon=True).start()
             self._json({"ok": True})
         elif path == "/api/stop":
+            if body.get("all"):
+                # User report 24.08: the Stop button only hit the ACTIVE
+                # session while turns ran elsewhere — "кнопка не работает".
+                # Stop means STOP: abort every busy turn.
+                with _lock:
+                    busy_now = [s for s, b in _BUSY.items() if b]
+                stopped = [_abort_turn(s) for s in busy_now]
+                self._json({"ok": True, "stopped": busy_now,
+                            "aborted": sum(1 for r in stopped if r)})
+                return
             sid = (body.get("sid") or _waku.session.session_id).strip() or "default"
             self._json({"ok": _abort_turn(sid)})
         elif path == "/api/session":
