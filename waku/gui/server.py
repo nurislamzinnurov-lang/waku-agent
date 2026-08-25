@@ -1634,7 +1634,23 @@ def start(settings, waku) -> str:
             pass
     except Exception as exc:  # BLE001 — window still works over loopback+origin
         _gui_log(f"auth: cannot write gui.token: {exc}")
-    _httpd = ThreadingHTTPServer(("127.0.0.1", _pick_port()), Handler)
+    class _QuietHTTPServer(ThreadingHTTPServer):
+    """Browsers abort SSE/fetch connections constantly (reload, tab close);
+    socketserver would dump a full ConnectionResetError traceback per abort.
+    Log one short line instead — the resets are normal, not errors."""
+
+    def handle_error(self, request, client_address) -> None:
+        import sys
+
+        exc = sys.exception()
+        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError,
+                            BrokenPipeError, TimeoutError)):
+            _log(f"net: клиент {client_address[0]} оборвал соединение ({type(exc).__name__})")
+            return
+        super().handle_error(request, client_address)
+
+
+_httpd = _QuietHTTPServer(("127.0.0.1", _pick_port()), Handler)
     threading.Thread(target=_httpd.serve_forever, daemon=True).start()
     _PORT = _httpd.server_address[1]
     return f"http://127.0.0.1:{_PORT}/?t={_AUTH_TOKEN}"
