@@ -74,6 +74,12 @@ Task discipline (follow strictly):
   counts, dollar amounts, "py_compile", "закоммитил и запушил" or any
   implementation detail — the user does not care HOW, only WHAT is done and
   what to do next.
+- CURRENT QUESTION FIRST (hard rule): the FIRST line of every reply answers
+  the user's LATEST message. Do NOT open with a status report of old or
+  paused topics ("прогрев стоит на паузе", "разберу по порядку" + отчёт по
+  прошлой задаче) — the user switched away from them on purpose. An old
+  topic is mentioned ONLY if the user asks about it or it directly blocks
+  the current request, and then in one short line AFTER the answer.
 - LONG DELIVERABLES ARE ALLOWED (explicit exception): when the user ASKS
   for a long piece of content in the chat — a roadmap, план, статья,
   таблица, текст письма, подборка, разбор — write the WHOLE thing in your

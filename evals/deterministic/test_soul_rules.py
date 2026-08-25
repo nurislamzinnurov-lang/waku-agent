@@ -111,3 +111,12 @@ def test_soul_servers_never_foreground(rules: str) -> None:
 
     assert "SERVERS & LONG PROCESSES" in rules
     assert "DETACHED" in rules
+
+def test_soul_current_question_first_no_stale_status() -> None:
+    """User case 26.08: asked about TikTok partner networks, GORD opened the
+    reply with a status report of the PAUSED InboxPulse warmup ("разберу по
+    порядку"). The current question comes first; old topics stay silent
+    unless asked or directly blocking."""
+    d = _rules()
+    assert "CURRENT QUESTION FIRST" in d
+    assert "paused" in d.lower()
