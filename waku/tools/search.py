@@ -115,11 +115,15 @@ def _jina_bing(query: str, max_results: int) -> list[tuple[str, str, str]]:
     except Exception:
         page = _fetch_via_proxy("https://r.jina.ai/" + bing)
     out = []
+    nav = {"поиск", "изображения", "видео", "карты", "новости", "images",
+           "videos", "maps", "news", "search", "copilot"}
     for title, href in re.findall(r"\[([^\]]{4,120})\]\((https?://[^)\s]+)\)",
                                   page)[: max_results * 3]:
+        if _strip(title).lower().strip("…") in nav:
+            continue
         target = html.unescape(href)
-        if re.search(r"bing\.com/(ck|search|aclick)|microsoft\.com|microsofttranslator",
-                     target):
+        if re.search(r"bing\.com/(ck|search|aclick|images|videos|copilotsearch)"
+                     r"|microsoft\.com|microsofttranslator", target):
             m = re.search(r"u=a1([A-Za-z0-9+/=]+)", target)
             if not m:
                 continue
@@ -129,6 +133,8 @@ def _jina_bing(query: str, max_results: int) -> list[tuple[str, str, str]]:
                     "utf-8", "ignore")
             except Exception:
                 continue
+        if "://" not in target or "." not in target.split("/")[2]:
+            continue
         out.append((_strip(title), "", target))
         if len(out) >= max_results:
             break
@@ -177,6 +183,33 @@ def _bing(query: str, max_results: int) -> list[tuple[str, str, str]]:
     return out
 
 
+_STOP_RU_EN = """a an and are as at be by for from has have in is it its of on or
+that the to was were will with not what when where which who how why your you
+this these those there here been being more most much many some such only just
+also very can could should would will shall may might must best good great top
+free download online review new get all about again against
+не что как это эти тот там так же мой твой его её их наш ваш для про под над
+при без чем уже ещё снова опять очень более самый лучший хорошее бесплатный
+бесплатно скачать онлайн новый новые""".split()
+
+
+def _significant_words(query: str) -> list[str]:
+    words = re.findall(r"[a-zа-яё0-9]{4,}", query.lower())
+    return [w for w in words if w not in _STOP_RU_EN][:6]
+
+
+def _irrelevant(results: list[tuple[str, str, str]], query: str) -> bool:
+    """Bing bot-walls sometimes serve plausible-size but WRONG pages (user
+    case: 'antidetect browser' -> a cinema and a pub). If none of the
+    query's significant words appear anywhere in titles/urls/snippets,
+    the engine's 'success' is junk."""
+    sig = _significant_words(query)
+    if not sig:
+        return False
+    blob = " ".join(f"{t} {u} {s}".lower() for t, s, u in results)
+    return not any(w in blob for w in sig)
+
+
 def make_tool() -> Tool:
     def search_web(query: str, max_results: int = 5) -> str:
         key = os.getenv("TAVILY_API_KEY") or os.getenv("WAKU_SEARCH_API_KEY")
@@ -184,9 +217,9 @@ def make_tool() -> Tool:
         if key:
             engines.append(("Tavily", lambda: _tavily(query, key, max_results)))
         engines.append(("DDG-Lite", lambda: _ddg_lite(query, max_results)))
+        engines.append(("DuckDuckGo", lambda: _duckduckgo(query, max_results)))
         engines.append(("Bing", lambda: _bing(query, max_results)))
         engines.append(("Bing-jina", lambda: _jina_bing(query, max_results)))
-        engines.append(("DuckDuckGo", lambda: _duckduckgo(query, max_results)))
         errors = []
         for name, fn in engines:
             try:
@@ -194,11 +227,16 @@ def make_tool() -> Tool:
             except Exception as exc:
                 errors.append(f"{name}: {exc}")
                 continue
-            if results:
-                lines = [f"Web results for '{query}' (via {name}):"]
-                for i, (title, snippet, link) in enumerate(results[:max_results], 1):
-                    lines.append(f"{i}. {title}\n   {snippet}\n   {link}")
-                return "\n".join(lines)
+            if not results:
+                errors.append(f"{name}: 0 результатов")
+                continue
+            if name != "Tavily" and _irrelevant(results, query):
+                errors.append(f"{name}: нерелевантная выдача (бот-стена)")
+                continue
+            lines = [f"Web results for '{query}' (via {name}):"]
+            for i, (title, snippet, link) in enumerate(results[:max_results], 1):
+                lines.append(f"{i}. {title}\n   {snippet}\n   {link}")
+            return "\n".join(lines)
         # Every backend failed — tell the truth briefly, but never tell the
         # model to give up and stop working: it can still answer from
         # knowledge or use web_fetch on a site it already knows.
