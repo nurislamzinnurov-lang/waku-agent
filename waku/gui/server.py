@@ -1608,7 +1608,7 @@ class _QuietHTTPServer(ThreadingHTTPServer):
         exc = sys.exception()
         if isinstance(exc, (ConnectionResetError, ConnectionAbortedError,
                             BrokenPipeError, TimeoutError)):
-            _log(f"net: клиент {client_address[0]} оборвал соединение ({type(exc).__name__})")
+            _gui_log(f"net: клиент {client_address[0]} оборвал соединение ({type(exc).__name__})")
             return
         super().handle_error(request, client_address)
 
