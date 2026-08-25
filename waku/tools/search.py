@@ -210,12 +210,36 @@ def _irrelevant(results: list[tuple[str, str, str]], query: str) -> bool:
     return not any(w in blob for w in sig)
 
 
+def _apify_google(query: str, max_results: int) -> list[tuple[str, str, str]]:
+    """Real Google via Apify actor (user's platform token, free $5/mo credit).
+    The ONLY engine that survives RU bot-walls on niche queries — scraped
+    Bing/DDG serve junk for 'antidetect browser'-type requests."""
+    token = os.getenv("APIFY_TOKEN")
+    if not token:
+        raise RuntimeError("APIFY_TOKEN не задан в .env")
+    url = (f"https://api.apify.com/v2/acts/apify~google-search-scraper/"
+           f"run-sync-get-dataset-items?token={token}&timeout=60")
+    body = json.dumps({"queries": query, "maxPages": 1,
+                       "resultsPerPage": max(10, max_results)}).encode()
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        items = json.loads(resp.read())
+    out = []
+    for item in items:
+        for o in item.get("organicResults", []):
+            out.append((o.get("title", ""), (o.get("description", "") or "")[:400],
+                        o.get("url", "")))
+    return out[:max_results]
+
+
 def make_tool() -> Tool:
     def search_web(query: str, max_results: int = 5) -> str:
         key = os.getenv("TAVILY_API_KEY") or os.getenv("WAKU_SEARCH_API_KEY")
         engines = []
         if key:
             engines.append(("Tavily", lambda: _tavily(query, key, max_results)))
+        if os.getenv("APIFY_TOKEN"):
+            engines.append(("Google-Apify", lambda: _apify_google(query, max_results)))
         engines.append(("DDG-Lite", lambda: _ddg_lite(query, max_results)))
         engines.append(("DuckDuckGo", lambda: _duckduckgo(query, max_results)))
         engines.append(("Bing", lambda: _bing(query, max_results)))
