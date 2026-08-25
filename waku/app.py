@@ -73,6 +73,7 @@ class Waku:
         from contextlib import nullcontext
         captured: dict = {}
         draft_parts: list[str] = []  # streamed text, saved as a draft on abort
+        draft_tools: list[str] = []  # tool names executed before an abort
 
         def _capture(kind, ev):
             if kind == "gate":
@@ -93,6 +94,9 @@ class Waku:
                 journal_append(self.settings.home, self.session.session_id,
                                ev.get("tool", ""), ev.get("args", {}),
                                ev.get("output", ""))
+                # ...and its name goes into the interrupted-draft note below,
+                # so a resumed turn never redoes completed steps blind.
+                draft_tools.append(str(ev.get("tool", "")))
         notify = compose(observer, self.tracer.event, _capture)
         t0 = time.perf_counter()
 
@@ -131,17 +135,30 @@ class Waku:
                         r"remember|save|find|search|send|message|event|session|"
                         r"command|create|make|терминал|файл|папк)\b",
                         user_message.lower())
+                    # A QUESTION is a real request even when short: "че дальше
+                    # делать?" must hit the big model (25.08 case: it was read
+                    # as an order to resume the old plan instead). "?" anywhere
+                    # or a question word at the start is enough.
+                    is_question = re.search(
+                        r"\?|^[\s]*(?:что|че|чё|как|где|когда|почему|зачем|"
+                        r"сколько|какой|какая|какие|какого|какую)\b",
+                        user_message.lower())
                     # Continuation commands ("продолжай/начинай") are ORDERS to
                     # execute the next step of an existing plan — GAUNTLET/
                     # user case 24.08: routed to the small model they parroted
                     # the previous reply instead of working. Always the big one.
+                    # BARE imperatives only (25.08): the WHOLE message must be
+                    # the order, so "все запустил, че дальше делать?" is NOT
+                    # one — it is a question, not "resume your old plan".
                     continuation = re.search(
-                        r"\b(продолж\w+|начни|начина\w*|дела\w*|"
-                        r"давай|запускай|погнали|вперёд|дальше|go on|continue|"
-                        r"start)\b",
-                        user_message.lower())
+                        r"^[\s,.!?(]*"
+                        r"(?:(?:ну|да|ладно|хорошо|окей|ок|и|а|же|короче)[\s,.!?]*)*"
+                        r"(?:продолж\w+|начни|начина\w+|давай(?:те)?|запускай|"
+                        r"погнали|вперёд|дальше|го|go ?on|continue|start)"
+                        r"[\s,.!?)]*$",
+                        user_message.lower().strip())
                     use_small = (len(user_message) < 400 and not task_hint
-                                 and not continuation
+                                 and not is_question and not continuation
                                  and self.settings.small_model)
                     model = self.settings.small_model if use_small else self.settings.model
                     if use_small:
@@ -150,6 +167,9 @@ class Waku:
                     elif continuation:
                         notify("route", {"decision": "main_model",
                                          "reason": "команда продолжения — полная модель"})
+                    elif is_question:
+                        notify("route", {"decision": "main_model",
+                                         "reason": "вопрос юзера — полная модель"})
                     result = None
                     used_up = False
                     for _rnd in range(1, max_rounds + 1):
@@ -193,6 +213,11 @@ class Waku:
                     # turn had generated so "продолжай" can pick it up.
                     try:
                         partial = "".join(draft_parts)
+                        if draft_tools and partial.strip():
+                            done = ", ".join(dict.fromkeys(draft_tools))
+                            partial += ("\n\n[уже выполнено до прерывания: "
+                                        f"{done} — результаты в журнале тулов, "
+                                        "не повторяй эти шаги вслепую]")
                         if partial.strip():
                             ctx = db_lock if db_lock is not None else nullcontext()
                             with ctx:
