@@ -48,9 +48,96 @@ def _fetch(url: str, timeout: int = 20) -> str:
         return resp.read().decode("utf-8", "ignore")
 
 
+_JUNK_MARKERS = ("anomaly", "challenge", "unusual traffic", "captcha",
+                 "verify you are human")
+
+
+def _looks_junk(page: str) -> bool:
+    """Bot-wall detectors: DDG serves an anomaly/challenge page, Bing serves
+    unrelated cached junk — both tiny or marked. Direct fetch of such a page
+    must fall through to the proxy route."""
+    if len(page) < 2500:
+        return True
+    low = page.lower()
+    return any(m in low for m in _JUNK_MARKERS)
+
+
+def _fetch_any(url: str, timeout: int = 25) -> str:
+    """Direct first; on failure OR bot-wall junk retry via WAKU_WEB_PROXY.
+    Raises the last error so the engine chain records it honestly."""
+    try:
+        page = _fetch(url, timeout=timeout)
+        if not _looks_junk(page):
+            return page
+    except Exception:
+        pass
+    return _fetch_via_proxy(url, timeout=timeout)
+
+
+def _fetch_via_proxy(url: str, timeout: int = 25) -> str:
+    """Fetch through WAKU_WEB_PROXY (same escape hatch webread.py uses):
+    RU networks often serve bot-wall junk to direct scrapers."""
+    proxy = os.getenv("WAKU_WEB_PROXY", "")
+    if not proxy:
+        raise RuntimeError("WAKU_WEB_PROXY не задан")
+    import httpx  # optional dep, already required by webread's proxy path
+
+    with httpx.Client(proxy=proxy, timeout=timeout,
+                      headers={"User-Agent": _UA}, follow_redirects=True) as c:
+        return c.get(url).text
+
+
+def _ddg_lite(query: str, max_results: int) -> list[tuple[str, str, str]]:
+    """lite.duckduckgo.com — plain HTML table, survives networks where
+    html.duckduckgo.com returns an empty/blocked page."""
+    url = "https://lite.duckduckgo.com/lite/?q=" + urllib.parse.quote(query)
+    page = _fetch_any(url)
+    links = re.findall(r'<a[^>]*class="result-link"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',
+                       page, re.DOTALL)
+    snips = re.findall(r'class="result-snippet"[^>]*>(.*?)</td>', page, re.DOTALL)
+    out = []
+    for i, (href, title) in enumerate(links[:max_results]):
+        target = href
+        m = re.search(r"uddg=([^&]+)", href)
+        if m:
+            target = urllib.parse.unquote(m.group(1))
+        out.append((_strip(title), _strip(snips[i]) if i < len(snips) else "", target))
+    return out
+
+
+def _jina_bing(query: str, max_results: int) -> list[tuple[str, str, str]]:
+    """Bing rendered remotely by r.jina.ai (markdown back): bypasses the
+    local-network bot wall entirely. Links may still be Bing /ck/a redirects
+    — decode the same way _bing does."""
+    bing = "https://www.bing.com/search?q=" + urllib.parse.quote(query) + "&setlang=ru"
+    try:
+        page = _fetch("https://r.jina.ai/" + bing, timeout=35)
+    except Exception:
+        page = _fetch_via_proxy("https://r.jina.ai/" + bing)
+    out = []
+    for title, href in re.findall(r"\[([^\]]{4,120})\]\((https?://[^)\s]+)\)",
+                                  page)[: max_results * 3]:
+        target = html.unescape(href)
+        if re.search(r"bing\.com/(ck|search|aclick)|microsoft\.com|microsofttranslator",
+                     target):
+            m = re.search(r"u=a1([A-Za-z0-9+/=]+)", target)
+            if not m:
+                continue
+            try:
+                b64 = m.group(1)
+                target = base64.b64decode(b64 + "=" * (-len(b64) % 4)).decode(
+                    "utf-8", "ignore")
+            except Exception:
+                continue
+        out.append((_strip(title), "", target))
+        if len(out) >= max_results:
+            break
+    return out
+
+
 def _duckduckgo(query: str, max_results: int) -> list[tuple[str, str, str]]:
     url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query)
-    page = _fetch(url)
+    page = _fetch_any(url)
     links = re.findall(r'result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.DOTALL)
     snips = re.findall(r'result__snippet"[^>]*>(.*?)</a>', page, re.DOTALL)
     out = []
@@ -68,7 +155,7 @@ def _bing(query: str, max_results: int) -> list[tuple[str, str, str]]:
     result page to plain urllib, DDG does not). Bing wraps URLs in /ck/a?a=1&u=
     <base64> — decode it so the model gets the real link."""
     url = "https://www.bing.com/search?q=" + urllib.parse.quote(query) + "&setlang=ru"
-    page = _fetch(url)
+    page = _fetch_any(url)
     out = []
     for href, title in re.findall(r'<h2[^>]*><a[^>]*href="([^"]+)"[^>]*>(.*?)</a></h2>',
                                   page, re.DOTALL)[:max_results]:
@@ -96,7 +183,9 @@ def make_tool() -> Tool:
         engines = []
         if key:
             engines.append(("Tavily", lambda: _tavily(query, key, max_results)))
+        engines.append(("DDG-Lite", lambda: _ddg_lite(query, max_results)))
         engines.append(("Bing", lambda: _bing(query, max_results)))
+        engines.append(("Bing-jina", lambda: _jina_bing(query, max_results)))
         engines.append(("DuckDuckGo", lambda: _duckduckgo(query, max_results)))
         errors = []
         for name, fn in engines:
