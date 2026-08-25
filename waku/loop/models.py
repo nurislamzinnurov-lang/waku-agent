@@ -269,7 +269,12 @@ class OpenAICompatClient:
     def __init__(self, api_key: str, base_url: str | None = None, timeout: float = 120.0):
         import openai
 
-        self._client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+        self._client = openai.OpenAI(
+            api_key=api_key, base_url=base_url, timeout=timeout,
+            # NO silent SDK retries: a dead connection otherwise burns
+            # 3x the timeout in total silence (26.08 mute case). The loop's
+            # own retry policy retries VISIBLY, with observer events.
+            max_retries=int(os.getenv("WAKU_OPENAI_RETRIES", "0")))
         self.messages = SimpleNamespace(create=self._create, stream=self._stream)
 
     @staticmethod

@@ -279,11 +279,27 @@ def run_loop(
             max_retries = int(os.getenv("WAKU_LLM_RETRIES", "2"))
             backoff = float(os.getenv("WAKU_LLM_BACKOFF", "1.0"))
 
+            _plain_timeout = float(os.getenv("WAKU_LLM_PLAIN_TIMEOUT", "300"))
+
             def _create() -> Any:
-                return client.messages.create(
-                    model=model, system=system, messages=messages,
-                    tools=tool_schemas, max_tokens=max_tokens,
-                )
+                # A plain call is the fallback after a stream died mid-answer:
+                # it must deliver the WHOLE long reply in one request, so it
+                # gets its own generous budget instead of the 120s streaming
+                # read timeout (26.08 mute case: a ~20k-char deliverable can
+                # never finish in 120s — the fallback timed out in a loop and
+                # the chat sat silent for minutes).
+                try:
+                    return client.messages.create(
+                        model=model, system=system, messages=messages,
+                        tools=tool_schemas, max_tokens=max_tokens,
+                        timeout=_plain_timeout,
+                    )
+                except TypeError:
+                    # a scripted/alternative client without a timeout kwarg
+                    return client.messages.create(
+                        model=model, system=system, messages=messages,
+                        tools=tool_schemas, max_tokens=max_tokens,
+                    )
 
             def _attempt() -> Any:
                 if can_stream:
