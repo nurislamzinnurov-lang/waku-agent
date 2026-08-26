@@ -186,6 +186,35 @@ def readable(html_text: str, url: str = "", max_chars: int = 12000,
 _JINA_PREFIX = "https://r.jina.ai/"
 
 
+def _apify_crawl(url: str, max_chars: int) -> str:
+    """LAST fallback: a real browser IN APIFY'S CLOUD renders the page
+    (user's platform token, free $5/mo credit). Fetches from Apify's infra,
+    so RU geo-blocks, bot-walls and JS-only shells don't matter — and the
+    laptop stays idle (26.08: no local VPN while warming accounts)."""
+    import urllib.request
+
+    token = os.getenv("APIFY_TOKEN")
+    if not token:
+        raise RuntimeError("APIFY_TOKEN не задан в .env")
+    api = (f"https://api.apify.com/v2/acts/apify~website-content-crawler/"
+           f"run-sync-get-dataset-items?token={token}&timeout=120")
+    body = json.dumps({"startUrls": [{"url": url}],
+                       "maxCrawlPages": 1, "maxRequestRetries": 1,
+                       "crawlerType": "playwright:firefox"}).encode()
+    req = urllib.request.Request(api, data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        items = json.loads(resp.read())
+    for item in items:
+        text = (item.get("text") or item.get("markdown") or "").strip()
+        if len(text) > 200:
+            meta = json.dumps(item.get("metadata", {}), ensure_ascii=False)
+            head = (f"[SOURCE] {url} (via Apify cloud browser)\n"
+                    f"[META] {meta}\n\n")
+            return head + text[:max_chars] + ("…" if len(text) > max_chars else "")
+    raise RuntimeError("crawler вернул пустой текст")
+
+
 def extract(url: str, max_chars: int = 12000, mode: str = "auto") -> str:
     """Direct readable extraction; falls back to the Jina reader when the page
     is a JS shell (too little text). Returns the model-ready report."""
@@ -211,11 +240,17 @@ def extract(url: str, max_chars: int = 12000, mode: str = "auto") -> str:
                 head = f"[SOURCE] {url} (via JS-rendered reader)\n\n"
                 body = rendered.strip()[:max_chars]
                 return head + body + ("…" if len(rendered.strip()) > max_chars else "")
+        except Exception:
+            pass
+        # Jina failed or gave less than we already have: last resort — a
+        # cloud browser on Apify (server-side, no local VPN, no laptop load).
+        try:
+            return _apify_crawl(url, max_chars)
         except Exception as exc:
             if not report:
                 return (f"web_extract не смог прочитать {url}\n"
                         f"прямая загрузка: {direct_err}\n"
-                        f"JS-reader: {type(exc).__name__}: {exc}")
+                        f"JS-reader + Apify-cloud: {type(exc).__name__}: {exc}")
     if not report:
         return (f"web_extract: страница пустая ({direct_err or 'нет текста'}). "
                 "Попробуй другую страницу или поиск.")
