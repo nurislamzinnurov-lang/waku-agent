@@ -86,6 +86,12 @@ the agent change absolutely any file without risk of a broken launch:
 1. **compile all `waku/` + `scripts/` .py** — catches SyntaxError / bad AST in any
    module (importing every module is avoided on purpose: some have import-time
    side effects that hang, e.g. audio devices / servers).
+2. **smoke-import gateways + GUI/agent entrypoints** — imports `waku.__main__`,
+   `waku.app`, `waku.gui.app`, and every gateway (`cli`, `telegram`, `voice`,
+   `whatsapp`, `tui`) plus `waku.ops.dashboard`. Catches import-time breakage
+   (renamed symbol, bad import) in exactly the files a self-edit most often
+   breaks and that are most dangerous to break. Optional extras not installed in
+   this env (e.g. `textual` for the TUI) are skipped, not failed.
 2. **headless boot check** (`scripts/boot_check.py`) — builds the tool registry
    (throwaway WAKU_HOME, no MCP subprocess) and asserts every tool is a real
    `Tool` instance. Exit 0 = launchable.

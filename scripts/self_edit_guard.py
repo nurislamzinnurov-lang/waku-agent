@@ -88,9 +88,51 @@ def deterministic_tests() -> bool:
     return r.returncode == 0
 
 
+# Modules whose import we smoke-test beyond the compile pass. These are the
+# pieces a self-edit is most likely to break AND most dangerous to break: the
+# gateways (cli/telegram/voice/whatsapp/tui) and the GUI/agent entrypoints.
+# Compile catches syntax; this catches import-time breakage (renamed symbol,
+# bad import) in those specific files.
+SMOKE_IMPORTS = [
+    "waku.__main__",
+    "waku.app",
+    "waku.gui.app",
+    "waku.gateway.cli",
+    "waku.gateway.telegram",
+    "waku.gateway.voice",
+    "waku.gateway.whatsapp",
+    "waku.gateway.tui",
+    "waku.ops.dashboard",
+]
+
+
+def smoke_imports() -> bool:
+    import importlib
+
+    errs: list[tuple[str, str]] = []
+    skipped: list[str] = []
+    for name in SMOKE_IMPORTS:
+        try:
+            importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            # Optional extra not installed in this env (e.g. voice/telegram lib).
+            # Not a self-edit breakage — skip, don't fail the gate.
+            skipped.append(f"{name} (missing optional dep: {exc.name})")
+        except Exception as exc:  # noqa: BLE001 — any other import error = broken edit
+            errs.append((name, f"{type(exc).__name__}: {exc}"))
+    for name, why in errs:
+        print(f"  IMPORT FAIL {name}: {why}")
+    for s in skipped:
+        print(f"  skip {s}")
+    print(f"  smoke-imported {len(SMOKE_IMPORTS) - len(errs) - len(skipped)} "
+          f"modules, {len(errs)} failed, {len(skipped)} skipped (optional)")
+    return not errs
+
+
 def main() -> int:
     results = [
         _step("compile all waku/ + scripts/ .py (syntax)", compile_all_waku()),
+        _step("smoke-import gateways + GUI/agent entrypoints", smoke_imports()),
         _step("headless boot check (registry builds, all Tool instances)",
               boot_check()),
         _step("deterministic eval suite", deterministic_tests()),
