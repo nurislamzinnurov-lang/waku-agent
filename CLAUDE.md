@@ -67,6 +67,29 @@ for its own sake is not.
 `make run` · `make voice` · `make dashboard` (7777) · `make trace` (6006) ·
 `make eval` · `make gate` · `make lint` · tests live under `evals/`, not `tests/`
 
+## Self-edit guardrail — a change must never break `waku`'s own launch
+
+Waku can edit its own code (`waku selfimprove`, coding tools, any refactor under
+`waku/`). A self-edit that compiles but breaks startup is worse than no edit: the
+user can't launch the agent at all. The 2026-08 boot crash was exactly this —
+`MCPBridge.start()` returned plain dicts, `ToolRegistry.register()` then did
+`tool.name` on a dict, and `waku gui` died at import with a cryptic AttributeError.
+
+**Hard rule: before committing ANY change to waku's own code, run the boot check
+and confirm it exits 0. Never ship a change that fails it.**
+
+    python scripts/boot_check.py
+
+- It builds the registry headlessly (throwaway WAKU_HOME, no MCP subprocess) and
+  asserts every registered tool is a real `Tool` instance. Exit 0 = launchable.
+- `make gate` also runs `evals/deterministic/test_registry.py`, which guards the
+  same invariant plus the MCP conversion (`_make_tool`) and a `register()` that
+  rejects non-Tool objects with an actionable error.
+- If the boot check fails: fix the offending factory (it returned the wrong type),
+  do NOT paper over the check. A `Tool` is `Tool(name=, description=, input_schema=, fn=)`.
+- MCP tools are assembled in `MCPBridge._make_tool()` — keep that as the ONLY place
+  a dict becomes a Tool, so the conversion stays unit-testable without npx.
+
 ## GORD window (Windows) — recovery commands (2026-08-14)
 
 The "stuck GORD never restarts" bug was fixed and VERIFIED live. Root cause:

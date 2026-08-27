@@ -44,6 +44,16 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
+        # Defense in depth: a factory that returns a dict (the 2026-08 boot
+        # crash, when MCPBridge.start() yielded plain dicts) must fail HERE with
+        # an actionable message, not as a cryptic AttributeError deep in the
+        # loop. Self-edits that change a make_tool()'s return type get caught at
+        # boot-check instead of shipping a broken launch.
+        if not isinstance(tool, Tool):
+            raise TypeError(
+                f"register() expects a Tool instance, got {type(tool).__name__}. "
+                "Wrap it: Tool(name=..., description=..., input_schema=..., fn=...)"
+            )
         self._tools[tool.name] = tool
 
     def schemas(self) -> list[dict[str, Any]]:
