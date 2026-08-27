@@ -96,6 +96,7 @@ def build_registry(conn: sqlite3.Connection, settings: Settings, memory=None) ->
             registry.register(t)
 
     # MCP servers (opt-in via .waku/mcp.json).
+    mcp_bridge = None
     mcp_config = settings.home / "mcp.json"
     if mcp_config.exists():
         try:
@@ -105,7 +106,14 @@ def build_registry(conn: sqlite3.Connection, settings: Settings, memory=None) ->
             for t in bridge.start():
                 registry.register(t)
             registry.mcp_bridge = bridge  # so Waku.close() can stop the servers
+            mcp_bridge = bridge
         except ImportError:
             print("mcp.json found but the 'mcp' package is missing — pip install 'waku-agent[mcp]'")
+
+    # Prompt templates (opt-in via WAKU_PROMPTS=1).
+    from waku.tools import prompts as prompts_tools
+
+    for t in prompts_tools.make_tools(settings, bridge=mcp_bridge):
+        registry.register(t)
 
     return registry

@@ -11,6 +11,7 @@ away. What persists lives in waku/memory. Working memory =
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from waku.config import Settings
@@ -349,6 +350,22 @@ class Session:
             skills = self.memory.matching_skills(user_message)
             if skills:
                 parts.append("\nRelevant skill instructions:\n" + skills)
+
+            # Prompt templates — when WAKU_PROMPTS=1, inject available prompts
+            if os.environ.get("WAKU_PROMPTS", "") == "1":
+                try:
+                    from waku.tools.prompts import make_prompt_registry
+                    reg = make_prompt_registry(self.settings)
+                    prompts = reg.list()
+                    if prompts:
+                        lines = ["\n## Доступные шаблоны промптов (prompt templates)"]
+                        for p in prompts:
+                            src = f" [{p.source}]" if p.source != "local" else ""
+                            vars_info = f" ({len(p.variables)} переменных)" if p.variables else ""
+                            lines.append(f"  - {p.name}{src}: {p.description}{vars_info}")
+                        parts.append("\n".join(lines))
+                except Exception:
+                    pass
 
         return "\n".join(parts)
 

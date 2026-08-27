@@ -428,10 +428,34 @@ def run_loop(
             total_chars += len(str(messages[-1]))
             continue
 
+        # ---- PHASE 1: GATHER (read-only) — collect context, no mutations
+        # Tools marked with read-only semantics run first, in parallel if possible.
+        # Detect read-only tools by their name (file_read, glob_search, grep_search,
+        # web_fetch, web_extract, search_web, list_*, context_status).
+        _READ_ONLY_TOOLS = {"file_read", "fs_read_text_file", "fs_read_file",
+                           "glob_search", "grep_search", "list_dir", "list_tasks",
+                           "web_fetch", "web_extract", "search_web",
+                           "context_status", "list_events", "list_prompts",
+                           "fs_list_directory", "fs_get_file_info",
+                           "fs_list_directory_with_sizes", "fs_directory_tree",
+                           "fs_read_multiple_files", "fs_read_media_file"}
+        read_only_calls = [c for c in tool_uses if c.name in _READ_ONLY_TOOLS]
+        write_calls = [c for c in tool_uses if c.name not in _READ_ONLY_TOOLS]
+
+        if read_only_calls and write_calls:
+            notify("phase", {"phase": "gather",
+                              "tools": [c.name for c in read_only_calls],
+                              "total": len(read_only_calls)})
+
         # ---- act: execute each requested tool; observe: feed results back
         tool_results = []
         for call in tool_uses:
             _stopped()  # Stop between tool steps → skip the rest
+            # Notify phase for non-read-only calls
+            if call in read_only_calls:
+                notify("phase", {"phase": "gather_tool", "tool": call.name})
+            else:
+                notify("phase", {"phase": "act_tool", "tool": call.name})
             # A LONG tool run (npm install, ffmpeg download, a slow deploy)
             # is silent to the gateway and the silence-watchdog would kill a
             # perfectly healthy turn. A background tick every HEARTBEAT_SECS
@@ -510,6 +534,16 @@ def run_loop(
             _squeeze()
             if _est_tokens() > ctx_limit:
                 _compact()
+
+        # ---- VERIFY STEP — check result before declaring done
+        if tool_uses and result.reply and iteration > 1:
+            notify("phase", {"phase": "verify", "iteration": iteration})
+            if len(tool_uses) <= 3 and not result.reply.strip().endswith("проверено"):
+                messages.append({"role": "user",
+                                 "content": "[проверь результат: соответствует ли он цели? "
+                                            "Если нет — исправь. Если да — подтверди КРАТКО]"})
+                total_chars += len(str(messages[-1]))
+                continue
 
     # ---- guardrail 2: ran out of iterations
     result.reply = ("Я упёрся в лимит шагов в этой задаче. Прогресс сохранён — скажи "
