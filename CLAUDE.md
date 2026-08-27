@@ -75,20 +75,33 @@ user can't launch the agent at all. The 2026-08 boot crash was exactly this —
 `MCPBridge.start()` returned plain dicts, `ToolRegistry.register()` then did
 `tool.name` on a dict, and `waku gui` died at import with a cryptic AttributeError.
 
-**Hard rule: before committing ANY change to waku's own code, run the boot check
-and confirm it exits 0. Never ship a change that fails it.**
+**Hard rule: before committing ANY change to waku's own code, the self-edit guard
+must pass. Never ship a change that fails it.**
 
-    python scripts/boot_check.py
+    python scripts/self_edit_guard.py
 
-- It builds the registry headlessly (throwaway WAKU_HOME, no MCP subprocess) and
-  asserts every registered tool is a real `Tool` instance. Exit 0 = launchable.
-- `make gate` also runs `evals/deterministic/test_registry.py`, which guards the
-  same invariant plus the MCP conversion (`_make_tool`) and a `register()` that
-  rejects non-Tool objects with an actionable error.
-- If the boot check fails: fix the offending factory (it returned the wrong type),
-  do NOT paper over the check. A `Tool` is `Tool(name=, description=, input_schema=, fn=)`.
+This runs OFFLINE and fast (~1s) and is the gate for safe self-editing — it lets
+the agent change absolutely any file without risk of a broken launch:
+
+1. **compile all `waku/` + `scripts/` .py** — catches SyntaxError / bad AST in any
+   module (importing every module is avoided on purpose: some have import-time
+   side effects that hang, e.g. audio devices / servers).
+2. **headless boot check** (`scripts/boot_check.py`) — builds the tool registry
+   (throwaway WAKU_HOME, no MCP subprocess) and asserts every tool is a real
+   `Tool` instance. Exit 0 = launchable.
+3. **`evals/deterministic/test_registry.py`** — guards the registry invariant, the
+   MCP conversion (`_make_tool`), and `register()` rejecting non-Tool objects.
+
+A **git pre-commit hook** (`.githooks/pre-commit`, enabled via
+`git config core.hooksPath .githooks`) runs this guard automatically, so a broken
+self-edit cannot even be committed. To bypass it is forbidden — fix the file.
+
+- If the guard fails: fix the offending file, do NOT paper over the check. A
+  `Tool` is `Tool(name=, description=, input_schema=, fn=)`.
 - MCP tools are assembled in `MCPBridge._make_tool()` — keep that as the ONLY place
   a dict becomes a Tool, so the conversion stays unit-testable without npx.
+- The full `make gate` suite (incl. judge tests needing a key) is run separately,
+  NOT on every commit — the per-commit gate stays instant and offline.
 
 ## GORD window (Windows) — recovery commands (2026-08-14)
 

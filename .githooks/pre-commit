@@ -1,0 +1,8 @@
+#!/bin/sh
+# waku-agent self-edit guard — block any commit that breaks the launch.
+# Installed via `git config core.hooksPath .githooks` (see CLAUDE.md).
+# Runs offline: imports every waku module, builds the tool registry headlessly,
+# and runs the deterministic eval suite. A self-edit that fails this must not
+# be committed — fix it and re-stage.
+set -e
+exec python scripts/self_edit_guard.py
